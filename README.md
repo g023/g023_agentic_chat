@@ -51,6 +51,9 @@ The system is designed as a single-file Python application (`agentic_chat.py`) t
 - **Command System**: Rich slash commands for session management
 - **Beautiful UI**: ANSI-colored terminal output with progress indicators
 
+
+![screenshot](screenshot.png)
+
 ## Architecture
 
 ### Core Components
