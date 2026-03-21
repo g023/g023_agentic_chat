@@ -89,6 +89,9 @@ The system is designed as a single-file Python application (`agentic_chat.py`) t
 - **Memory Pruning**: Automatically archives low-importance memories
 - **Reinforcement Feedback**: Self-reflection after each turn improves future performance
 
+## Screenshot
+![screenshot](screenshot.png)
+
 ## Architecture
 
 ### Core Components
