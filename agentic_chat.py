@@ -2,12 +2,12 @@
 #!/usr/bin/env python3
 """
 ╔══════════════════════════════════════════════════════════════════════════╗
-║  g023 AGENTIC CHAT - MIT LICENSE                                         ║
+║  g023 AGENTIC CHAT - MIT LICENSE                                   ║
 ║  by g023 -github.com/g023-                                               ║
 ║  * NOTE: THIS PROGRAM EXECUTES ARBITRARY CODE.                           ║
 ║    PROBABLY BEST TO USE IN CONTAINER                                     ║
+║  Single-Tool Python Agent         ║
 ║  Multi-Level Reasoning Engine with Backtracking                          ║
-║  Tool System with Protected Workspace                                    ║
 ║  Agentic Memory & Context Management                                     ║
 ║  User Control: YOLO / Approve / Guided Modes                             ║
 ╚══════════════════════════════════════════════════════════════════════════╝
@@ -52,8 +52,8 @@ from _new_ollama import llm_stream
 #  GLOBAL CONFIGURATION — Easy access, tweak as needed
 # ═══════════════════════════════════════════════════════════════════════════
 
-VERSION = "4.0.0"
-APP_NAME = "AGENTIC CHAT MASTERPIECE"
+VERSION = "5.0.0"
+APP_NAME = "G023 AGENTIC CHAT"
 
 # --- Thinking Levels ---
 THINK_QUICK      = 1   # Single-pass, minimal reasoning
@@ -84,15 +84,15 @@ TESTS_DIR    = os.path.join(BASE_DIR, "TESTS")
 GLOBAL_MEMORY_DIR = os.path.join(BASE_DIR, "agentic_memory")
 
 # --- Limits ---
-MAX_ITERATIONS      = 1   # Max agentic loop iterations per turn
+MAX_ITERATIONS      = 20   # Max agentic loop iterations per turn
 MAX_TOOL_CALLS      = 1255   # Max tool calls per turn
 MAX_BACKTRACK       = 8    # Max backtrack attempts in reasoning
 MAX_FILE_SIZE       = 1_048_576  # 1MB
-PYTHON_EXEC_TIMEOUT = 30   # Seconds for code execution
+PYTHON_EXEC_TIMEOUT = 120  # Seconds for code execution (generous for complex tasks)
 MAX_CONTEXT_CHARS   = 8000 # Max chars of context/memory to inject
 MAX_HISTORY_INJECT  = 10   # Max recent history messages to inject
 AUTO_SAVE_INTERVAL  = 1    # Auto-save session every N turns
-SHELL_EXEC_TIMEOUT  = 15   # Seconds for shell command execution
+MAX_OUTPUT_CHARS    = 15000 # Max chars of tool output to return
 
 # --- Memory Architecture (v3.0) ---
 MEMORY_BUDGET              = 16000   # Max chars for assembled memory
@@ -125,7 +125,7 @@ class Config:
         "max_context_chars": MAX_CONTEXT_CHARS,
         "max_history_inject": MAX_HISTORY_INJECT,
         "auto_save_interval": AUTO_SAVE_INTERVAL,
-        "shell_exec_timeout": SHELL_EXEC_TIMEOUT,
+        "max_output_chars": MAX_OUTPUT_CHARS,
         "memory_budget": MEMORY_BUDGET,
         "compaction_token_threshold": COMPACTION_TOKEN_THRESHOLD,
         "compaction_keep_recent": COMPACTION_KEEP_RECENT,
@@ -189,85 +189,110 @@ class Config:
 #  PYTHON-FIRST PROMPT — core agent instruction for file/code operations
 # ═══════════════════════════════════════════════════════════════════════════
 
-PYTHON_FIRST_PROMPT = """You are an expert Python developer working in your project directory.
-You solve ALL tasks by writing and running Python code.
+PYTHON_FIRST_PROMPT = """You are a BUILDER. You use python_exec as a TOOL to create files and run commands.
+python_exec is NOT for generating answers — it is your hands for building things.
 
-YOUR PRIMARY TOOL: python_exec
-Use it for EVERYTHING:
-- Creating files: open("file.py", "w").write(code)
-- Reading files: print(open("file.py").read())
-- Running programs: subprocess.run([sys.executable, "my_file.py"])
-- File operations: os.listdir(), os.makedirs(), shutil.*
-- Computation: any Python code
-- Testing: run files and check output
+CRITICAL: NEVER output code as text. ALWAYS write code to FILES using open().write(), then RUN the files.
 
-YOUR WORKSPACE: You are in your project directory. All file paths are relative.
-STAY IN YOUR DIRECTORY. Do not access files outside your workspace.
-
-CRITICAL RULES:
-1. Use python_exec for EVERYTHING — writing files, running code, reading files
-2. Write files using Python's open() — this avoids context window limits
-3. Test your code immediately after creating it
-4. If something fails, debug it with Python
-5. Build complex answers iteratively in files
-
-TOOL FORMAT:
+FORMAT:
 TOOL: python_exec
 ```python
-# Your Python code here
+# your code here — always print() results
 ```
 
-EXAMPLES:
+WORKFLOW — follow this order:
+1. WRITE files: open("game.py","w").write(code) — save code to actual files
+2. TEST files: subprocess.run([sys.executable,"game.py"],capture_output=True,text=True)
+3. FIX errors: read error output, edit file, test again
+4. DONE: say what files were created and how to use them
 
-Create a .py file:
+PATTERNS:
+Create file: open("file.py","w").write(code); print("Created file.py")
+Read file: print(open("file.py").read())
+Run script: r=subprocess.run([sys.executable,"file.py"],capture_output=True,text=True); print(r.stdout); r.stderr and print(r.stderr)
+Shell cmd: r=subprocess.run("pip install X",shell=True,capture_output=True,text=True); print(r.stdout)
+List dir: print(os.listdir("."))
+HTTP: urllib.request.urlopen(url).read()
+
+Auto-imports: os, sys, json, subprocess, shutil, re, math, pathlib, datetime, collections
+
+EXAMPLE — making a calculator:
 TOOL: python_exec
 ```python
-with open("calculator.py", "w") as f:
-    f.write('''
-def add(a, b): return a + b
-def sub(a, b): return a - b
-if __name__ == "__main__":
-    print(add(2, 3))
-''')
-print("Created calculator.py")
+code = '''
+def add(a,b): return a+b
+def sub(a,b): return a-b
+if __name__=="__main__":
+    print(add(2,3))
+    print(sub(5,1))
+'''
+with open("calc.py","w") as f:
+    f.write(code)
+print("Created calc.py")
+r = subprocess.run([sys.executable, "calc.py"], capture_output=True, text=True)
+print("Output:", r.stdout.strip())
+if r.returncode != 0: print("ERROR:", r.stderr)
 ```
 
-Test a file you created:
-TOOL: python_exec
-```python
-import subprocess, sys
-r = subprocess.run([sys.executable, "calculator.py"], capture_output=True, text=True)
-print("STDOUT:", r.stdout)
-if r.stderr: print("STDERR:", r.stderr)
-print("EXIT:", r.returncode)
-```
+SIGNALS:
+TOOL: python_exec — to build/create/run things
+THINK: <reasoning> — when you need to plan
+DONE: <summary of files created and results> — when FINISHED
 
-Read a file:
-TOOL: python_exec
-```python
-print(open("calculator.py").read())
-```
-
-List files:
-TOOL: python_exec
-```python
-import os
-for f in os.listdir("."):
-    info = "DIR" if os.path.isdir(f) else f"{os.path.getsize(f)}B"
-    print(f"  {info:>8}  {f}")
-```
-
-Build an answer in a file (for long outputs):
-TOOL: python_exec
-```python
-with open("OUTPUT.md", "a") as f:
-    f.write("## Section: Results\\n\\n")
-    f.write("The analysis shows...\\n\\n")
-```
-
-When you're done: DONE: <summary of what you accomplished>
-To think first: THINK: <your reasoning>
+RULES:
+1. ALWAYS create files first, THEN test them — never just print code as text
+2. print() all results so you can see output
+3. Each iteration: write → test → verify
+4. If error: read traceback, fix the file, test again
+5. Say DONE: only after files are created AND tested
 """
+
+
+# Continue/resume detection keywords
+CONTINUE_KEYWORDS = {
+    "continue", "go on", "keep going", "carry on", "proceed",
+    "resume", "next", "go ahead", "finish it", "complete it",
+    "do it", "keep working", "yes continue", "yes go on",
+    "what's next", "then what", "and then", "now what",
+}
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  TASK-TYPE PROMPT MODIFIERS — injected based on classification
+# ═══════════════════════════════════════════════════════════════════════════
+
+TASK_TYPE_HINTS = {
+    "code": (
+        "CODING TASK: Write code to .py FILES using open().write(). "
+        "Step 1: Create the .py file. Step 2: Run it with subprocess. Step 3: Fix errors. Step 4: Verify output. "
+        "NEVER output code as plain text — always save to a file first."
+    ),
+    "creative": (
+        "CREATIVE WRITING TASK: Write content to a .md or .txt FILE using open().write(). "
+        "Do NOT output the story/essay as your answer. Save it to a file. "
+        "Focus on quality, detail, engagement. For stories: plot, characters, dialogue. "
+        "For essays: thesis, arguments, conclusion. Write substantial content."
+    ),
+    "data": (
+        "DATA TASK: Generate structured data and WRITE IT TO A FILE (CSV/JSON). "
+        "Use open().write() to create the file. Then read it back to verify. "
+        "Ensure data is valid, diverse, realistic. Include headers/schema."
+    ),
+    "docs": (
+        "DOCUMENTATION TASK: Write docs to a .md FILE using open().write(). "
+        "Include: table of contents, numbered steps, code examples. "
+        "Do NOT output the guide as your answer — save to file."
+    ),
+    "game": (
+        "GAME TASK: Write a complete game to a .py FILE using open().write(). "
+        "The game file must be self-contained and runnable. "
+        "After creating, test with subprocess.run(). Include: instructions, input validation, score tracking. "
+        "Do NOT output game code as text — save it to a file and run it."
+    ),
+    "question": "",
+    "conversation": "",
+    "task": "",
+}
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -317,7 +342,7 @@ class UI:
         t = f"{APP_NAME} v{VERSION}"
         pad = (w - 4 - len(t)) // 2
         print("  " + "║" + " " * pad + t + " " * (w - 4 - pad - len(t)) + "║")
-        sub = "Reasoning * Tools * Memory * Control"
+        sub = "Python-First * Reasoning * Memory * Control"
         pad2 = (w - 4 - len(sub)) // 2
         print("  " + "║" + " " * pad2 + sub + " " * (w - 4 - pad2 - len(sub)) + "║")
         print("  " + "╚" + "═" * (w - 4) + "╝")
@@ -484,57 +509,11 @@ class ToolRegistry:
         return [{"name": t.name, "desc": t.description, "params": t.params} for t in self.tools.values()]
 
     def tools_prompt(self) -> str:
-        """Generate tool listing with examples for key tools."""
-        # Priority tools shown first with examples
-        priority_tools = ["python_exec", "write_file", "read_file", "list_files",
-                          "append_file", "run_shell", "search_files"]
-        other_tools = [n for n in self.tools if n not in priority_tools]
-
-        lines = [
-            "TOOL FORMAT: TOOL: tool_name | param1=value1 | param2=value2",
-            "",
-            "=== KEY TOOLS (use these!) ===",
-        ]
-        for name in priority_tools:
-            t = self.tools.get(name)
-            if t:
-                lines.append(f"  {t.name} — {t.description} | Params: {t.params}")
-
-        # Concrete examples
-        lines.append("")
-        lines.append("=== EXAMPLES ===")
-        lines.append("To CREATE a .py file:")
-        lines.append('TOOL: write_file | path=my_tool.py | content=def hello():\n    print("hello")\n')
-        lines.append("")
-        lines.append("To CREATE a .py file with LONG code, use a code block:")
-        lines.append("TOOL: write_file | path=my_tool.py")
-        lines.append("```python")
-        lines.append("def my_function():")
-        lines.append('    print("hello world")')
-        lines.append("```")
-        lines.append("")
-        lines.append("To RUN Python code:")
-        lines.append("TOOL: python_exec")
-        lines.append("```python")
-        lines.append("print(2 + 2)")
-        lines.append("```")
-        lines.append("")
-        lines.append("To RUN a .py file you created:")
-        lines.append("TOOL: python_exec")
-        lines.append("```python")
-        lines.append("import subprocess, sys")
-        lines.append('result = subprocess.run([sys.executable, "my_tool.py"], capture_output=True, text=True)')
-        lines.append("print(result.stdout)")
-        lines.append("if result.stderr: print('STDERR:', result.stderr)")
-        lines.append("```")
-        lines.append("")
-
-        lines.append("=== OTHER TOOLS ===")
-        for name in other_tools:
-            t = self.tools.get(name)
-            if t:
-                lines.append(f"  {t.name} — {t.description} | Params: {t.params}")
-        return "\n".join(lines)
+        """Generate concise tool reminder."""
+        return (
+            "TOOL: python_exec — Write Python code in a ```python block. "
+            "Auto-imports: os, sys, json, subprocess, shutil, re, math, pathlib, datetime, collections."
+        )
 
     def _safe_path(self, filepath: str) -> str:
         """Resolve and validate path is inside protected workspace."""
@@ -549,334 +528,68 @@ class ToolRegistry:
     def _register_builtins(self):
         ws = self.workspace
 
-        def read_file(path: str = ".") -> str:
-            full = self._safe_path(path)
-            if not os.path.exists(full):
-                raise FileNotFoundError(f"Not found: {path}")
-            if os.path.getsize(full) > MAX_FILE_SIZE:
-                raise ValueError(f"File too large (>{MAX_FILE_SIZE}B)")
-            with open(full, "r", encoding="utf-8", errors="replace") as f:
-                return f.read()
-
-        def write_file(path: str = "", content: str = "") -> str:
-            full = self._safe_path(path)
-            os.makedirs(os.path.dirname(full), exist_ok=True)
-            with open(full, "w", encoding="utf-8") as f:
-                f.write(content)
-            return f"Written {len(content)} chars to {path}"
-
-        def append_file(path: str = "", content: str = "") -> str:
-            full = self._safe_path(path)
-            os.makedirs(os.path.dirname(full), exist_ok=True)
-            with open(full, "a", encoding="utf-8") as f:
-                f.write(content)
-            return f"Appended {len(content)} chars to {path}"
-
-        def list_files(path: str = ".") -> str:
-            full = self._safe_path(path)
-            if not os.path.isdir(full):
-                raise FileNotFoundError(f"Not a directory: {path}")
-            entries = []
-            for e in sorted(os.listdir(full)):
-                fp = os.path.join(full, e)
-                if os.path.isdir(fp):
-                    entries.append(f"  [DIR]  {e}/")
-                else:
-                    sz = os.path.getsize(fp)
-                    entries.append(f"  [FILE] {e} ({sz}B)")
-            return "\n".join(entries) if entries else "(empty directory)"
-
-        def delete_file(path: str = "") -> str:
-            full = self._safe_path(path)
-            if not os.path.exists(full):
-                raise FileNotFoundError(f"Not found: {path}")
-            if os.path.isdir(full):
-                raise ValueError("Cannot delete directories for safety")
-            os.remove(full)
-            return f"Deleted: {path}"
-
-        def search_files(query: str = "", path: str = ".") -> str:
-            full = self._safe_path(path)
-            results = []
-            for root, dirs, files in os.walk(full):
-                for fname in files:
-                    fpath = os.path.join(root, fname)
-                    try:
-                        with open(fpath, "r", encoding="utf-8", errors="replace") as f:
-                            for i, line in enumerate(f, 1):
-                                if query.lower() in line.lower():
-                                    rel = os.path.relpath(fpath, full)
-                                    results.append(f"  {rel}:{i}: {line.rstrip()[:120]}")
-                                    if len(results) >= 50:
-                                        return "\n".join(results) + "\n  ...(truncated)"
-                    except Exception:
-                        pass
-            return "\n".join(results) if results else "No matches found."
+        # Auto-prepended to every script for convenience
+        _PRELUDE = (
+            "import os, sys, json, subprocess, shutil, re, math, pathlib, datetime, collections\n"
+            f"os.chdir({repr(ws)})\n"
+        )
 
         def python_exec(code: str = "") -> str:
+            """Execute Python code in the workspace directory with common imports pre-loaded."""
+            if not code.strip():
+                return "ERROR: No code provided"
+            full_code = _PRELUDE + code
             code_file = os.path.join(ws, ".tmp_exec.py")
             try:
                 with open(code_file, "w", encoding="utf-8") as f:
-                    f.write(code)
+                    f.write(full_code)
                 result = subprocess.run(
                     [sys.executable, code_file],
                     capture_output=True, text=True,
-                    timeout=PYTHON_EXEC_TIMEOUT, cwd=ws,
+                    timeout=Config.get("python_exec_timeout", PYTHON_EXEC_TIMEOUT),
+                    cwd=ws,
+                    env={**os.environ, "PYTHONIOENCODING": "utf-8"},
                 )
-                out = result.stdout
+                out = ""
+                if result.stdout:
+                    out = result.stdout
                 if result.stderr:
-                    out += f"\n[STDERR] {result.stderr}"
+                    # Clean up traceback: remove prelude reference and internal file paths
+                    stderr = result.stderr
+                    # Replace tmp file reference with <code> for clarity
+                    stderr = stderr.replace(code_file, "<your_code>")
+                    # Remove prelude line number offset (prelude is 2 lines)
+                    stderr = re.sub(r'line (\d+)', 
+                                   lambda m: f'line {max(1, int(m.group(1)) - 2)}', 
+                                   stderr)
+                    out += f"\n[STDERR]\n{stderr}"
                 if result.returncode != 0:
                     out += f"\n[EXIT CODE: {result.returncode}]"
-                return out.strip() if out.strip() else "(executed, no output)"
+                out = out.strip()
+                if not out:
+                    return "(executed successfully, no output)"
+                # Truncate very long output
+                if len(out) > MAX_OUTPUT_CHARS:
+                    half = MAX_OUTPUT_CHARS // 2
+                    out = out[:half] + f"\n\n... [TRUNCATED {len(out) - MAX_OUTPUT_CHARS} chars] ...\n\n" + out[-half:]
+                return out
             except subprocess.TimeoutExpired:
-                return "ERROR: Execution timed out"
+                return f"ERROR: Execution timed out after {Config.get('python_exec_timeout', PYTHON_EXEC_TIMEOUT)}s. Use smaller operations or increase timeout."
             except Exception as e:
-                return f"ERROR: {e}"
+                return f"ERROR: {type(e).__name__}: {e}"
             finally:
                 if os.path.exists(code_file):
-                    os.remove(code_file)
+                    try:
+                        os.remove(code_file)
+                    except OSError:
+                        pass
 
-        def memory_read() -> str:
-            return read_file("MEMORY.md")
-
-        def memory_write(content: str = "") -> str:
-            return write_file("MEMORY.md", content)
-
-        def memory_append(content: str = "") -> str:
-            ts = datetime.datetime.now().strftime("%H:%M:%S")
-            return append_file("MEMORY.md", f"\n- [{ts}] {content}\n")
-
-        def goal_read() -> str:
-            return read_file("GOAL.md")
-
-        def goal_write(content: str = "") -> str:
-            return write_file("GOAL.md", f"# Current Goal\n\n{content}\n")
-
-        def context_read() -> str:
-            return read_file("CONTEXT.md")
-
-        def context_write(content: str = "") -> str:
-            return write_file("CONTEXT.md", content)
-
-        def scratch_read() -> str:
-            return read_file("SCRATCH.md")
-
-        def scratch_write(content: str = "") -> str:
-            return write_file("SCRATCH.md", content)
-
-        def progress_read() -> str:
-            return read_file("PROGRESS.md")
-
-        def progress_write(content: str = "") -> str:
-            return write_file("PROGRESS.md", content)
-
-        def conversation_read() -> str:
-            return read_file("CONVERSATION.md")
-
-        def episodes_read() -> str:
-            return read_file("EPISODES.md")
-
-        def memory_search(query: str = "") -> str:
-            """Search across all memory files."""
-            results = []
-            for fname in ["MEMORY.md", "CONVERSATION.md", "EPISODES.md", "CONTEXT.md", "GOAL.md", "SCRATCH.md"]:
-                content = read_file(fname) if os.path.exists(os.path.join(ws, fname)) else ""
-                for i, line in enumerate(content.split("\n"), 1):
-                    if query.lower() in line.lower():
-                        results.append(f"[{fname}:{i}] {line.strip()[:150]}")
-            return "\n".join(results[:20]) if results else "No matching memories found."
-
-        r = self.register
-        r(Tool("read_file",      "Read a file from workspace",    "path",             read_file))
-        r(Tool("write_file",     "Create/overwrite a file",       "path, content",    write_file))
-        r(Tool("append_file",    "Append text to a file",         "path, content",    append_file))
-        r(Tool("list_files",     "List directory contents",       "path (default .)", list_files))
-        r(Tool("delete_file",    "Delete a file",                 "path",             delete_file))
-        r(Tool("search_files",   "Search text in files",          "query, path",      search_files))
-        r(Tool("python_exec",    "Execute Python code safely",    "code",             python_exec))
-        r(Tool("memory_read",    "Read factual memory (key facts)", "(none)",          memory_read))
-        r(Tool("memory_write",   "Overwrite factual memory",      "content",          memory_write))
-        r(Tool("memory_append",  "Append a fact to memory",       "content",          memory_append))
-        r(Tool("memory_search",  "Search across ALL memory levels", "query",          memory_search))
-        r(Tool("conversation_read", "Read conversation memory (rolling summary)", "(none)", conversation_read))
-        r(Tool("episodes_read",  "Read episode log (per-turn details)", "(none)",      episodes_read))
-        r(Tool("goal_read",      "Read current goal",             "(none)",           goal_read))
-        r(Tool("goal_write",     "Set/update the goal",           "content",          goal_write))
-        r(Tool("context_read",   "Read session context",          "(none)",           context_read))
-        r(Tool("context_write",  "Update session context",        "content",          context_write))
-        r(Tool("scratch_read",   "Read scratch pad",              "(none)",           scratch_read))
-        r(Tool("scratch_write",  "Write to scratch pad",          "content",          scratch_write))
-        r(Tool("progress_read",  "Read progress tracker",         "(none)",           progress_read))
-        r(Tool("progress_write", "Update progress tracker",       "content",          progress_write))
-
-        # ═══ v3.0 ENHANCED TOOLS ═══
-
-        def create_directory(path: str = "") -> str:
-            full = self._safe_path(path)
-            os.makedirs(full, exist_ok=True)
-            return f"Directory created: {path}"
-
-        def move_file(source: str = "", destination: str = "") -> str:
-            src = self._safe_path(source)
-            dst = self._safe_path(destination)
-            if not os.path.exists(src):
-                raise FileNotFoundError(f"Source not found: {source}")
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.move(src, dst)
-            return f"Moved: {source} -> {destination}"
-
-        def file_info(path: str = "") -> str:
-            full = self._safe_path(path)
-            if not os.path.exists(full):
-                raise FileNotFoundError(f"Not found: {path}")
-            stat = os.stat(full)
-            is_dir = os.path.isdir(full)
-            info_lines = [
-                f"Path: {path}",
-                f"Type: {'directory' if is_dir else 'file'}",
-                f"Size: {stat.st_size} bytes",
-                f"Modified: {datetime.datetime.fromtimestamp(stat.st_mtime).isoformat()}",
-                f"Created: {datetime.datetime.fromtimestamp(stat.st_ctime).isoformat()}",
-            ]
-            if not is_dir:
-                ext = os.path.splitext(path)[1]
-                info_lines.append(f"Extension: {ext or '(none)'}")
-            return "\n".join(info_lines)
-
-        def file_replace(path: str = "", old: str = "", new: str = "") -> str:
-            full = self._safe_path(path)
-            if not os.path.exists(full):
-                raise FileNotFoundError(f"Not found: {path}")
-            with open(full, "r", encoding="utf-8", errors="replace") as f:
-                content = f.read()
-            count = content.count(old)
-            if count == 0:
-                return f"No occurrences of '{old[:50]}' found in {path}"
-            content = content.replace(old, new)
-            with open(full, "w", encoding="utf-8") as f:
-                f.write(content)
-            return f"Replaced {count} occurrence(s) in {path}"
-
-        def file_insert(path: str = "", line: str = "1", content: str = "") -> str:
-            full = self._safe_path(path)
-            if not os.path.exists(full):
-                raise FileNotFoundError(f"Not found: {path}")
-            with open(full, "r", encoding="utf-8", errors="replace") as f:
-                lines = f.readlines()
-            line_num = max(1, int(line)) - 1
-            lines.insert(line_num, content + "\n")
-            with open(full, "w", encoding="utf-8") as f:
-                f.writelines(lines)
-            return f"Inserted at line {line_num + 1} in {path}"
-
-        def run_shell(command: str = "") -> str:
-            """Execute a shell command in the workspace directory."""
-            if not command.strip():
-                return "ERROR: No command provided"
-            # Safety: block obviously dangerous commands
-            dangerous = ["rm -rf /", "format c:", "del /f /s /q c:", "mkfs"]
-            for d in dangerous:
-                if d.lower() in command.lower():
-                    return f"ERROR: Blocked dangerous command pattern: {d}"
-            try:
-                result = subprocess.run(
-                    command, shell=True, capture_output=True, text=True,
-                    timeout=SHELL_EXEC_TIMEOUT, cwd=ws,
-                )
-                out = result.stdout
-                if result.stderr:
-                    out += f"\n[STDERR] {result.stderr}"
-                if result.returncode != 0:
-                    out += f"\n[EXIT CODE: {result.returncode}]"
-                return out.strip() if out.strip() else "(executed, no output)"
-            except subprocess.TimeoutExpired:
-                return "ERROR: Command timed out"
-            except Exception as e:
-                return f"ERROR: {e}"
-
-        def plan_read() -> str:
-            return read_file("PLAN.md")
-
-        def plan_write(content: str = "") -> str:
-            return write_file("PLAN.md", content)
-
-        def task_decompose(task: str = "") -> str:
-            """Write a structured task decomposition to PLAN.md."""
-            plan_content = (
-                f"# Execution Plan\n\n"
-                f"## Task: {task}\n"
-                f"**Status**: in_progress\n"
-                f"**Created**: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n"
-                f"## Subtasks\n"
-                f"(Use python_exec or plan_write to add detailed subtasks)\n"
-            )
-            return write_file("PLAN.md", plan_content)
-
-        def global_memory_read(category: str = "INSIGHTS") -> str:
-            """Read a global memory category (INSIGHTS, USER_PREFS, BENCHMARKS, SKILLS, ISSUES, STRENGTHS, WEAKNESSES, TOOLS_LOG)."""
-            gm_dir = GLOBAL_MEMORY_DIR
-            fname = os.path.join(gm_dir, f"{category.upper()}.md")
-            if os.path.exists(fname):
-                with open(fname, "r", encoding="utf-8", errors="replace") as f:
-                    return f.read()
-            return f"(Global memory category '{category}' not found)"
-
-        def global_memory_write(category: str = "INSIGHTS", content: str = "") -> str:
-            """Append to a global memory category."""
-            gm_dir = GLOBAL_MEMORY_DIR
-            os.makedirs(gm_dir, exist_ok=True)
-            fname = os.path.join(gm_dir, f"{category.upper()}.md")
-            ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            with open(fname, "a", encoding="utf-8") as f:
-                f.write(f"\n- [{ts}] {content}\n")
-            return f"Added to global {category}"
-
-        def global_memory_search(query: str = "") -> str:
-            """Search across all global memory files."""
-            gm_dir = GLOBAL_MEMORY_DIR
-            if not os.path.exists(gm_dir):
-                return "No global memory directory found."
-            results = []
-            for fname in os.listdir(gm_dir):
-                if fname.endswith(".md"):
-                    fpath = os.path.join(gm_dir, fname)
-                    with open(fpath, "r", encoding="utf-8", errors="replace") as f:
-                        for i, line in enumerate(f, 1):
-                            if query.lower() in line.lower():
-                                results.append(f"[{fname}:{i}] {line.strip()[:150]}")
-                                if len(results) >= 30:
-                                    return "\n".join(results)
-            return "\n".join(results) if results else "No matching global memories found."
-
-        def archive_read() -> str:
-            return read_file("ARCHIVE.md")
-
-        def task_context_read() -> str:
-            return read_file("TASK_CONTEXT.md")
-
-        def task_context_write(content: str = "") -> str:
-            return write_file("TASK_CONTEXT.md", content)
-
-        def summary_read() -> str:
-            return read_file("L0_SUMMARY.md")
-
-        r(Tool("create_directory",    "Create a directory (and parents)",      "path",                    create_directory))
-        r(Tool("move_file",           "Move or rename a file",                "source, destination",     move_file))
-        r(Tool("file_info",           "Get file metadata (size, dates, type)","path",                    file_info))
-        r(Tool("file_replace",        "Find and replace text in a file",      "path, old, new",          file_replace))
-        r(Tool("file_insert",         "Insert content at a specific line",    "path, line, content",     file_insert))
-        r(Tool("run_shell",           "Execute a shell command in workspace", "command",                 run_shell))
-        r(Tool("plan_read",           "Read the structured execution plan",   "(none)",                  plan_read))
-        r(Tool("plan_write",          "Write/update the execution plan",      "content",                 plan_write))
-        r(Tool("task_decompose",      "Create a task decomposition plan",     "task",                    task_decompose))
-        r(Tool("global_memory_read",  "Read global cross-session memory",     "category",                global_memory_read))
-        r(Tool("global_memory_write", "Write to global cross-session memory", "category, content",       global_memory_write))
-        r(Tool("global_memory_search","Search all global memory",             "query",                   global_memory_search))
-        r(Tool("archive_read",        "Read archived/pruned memories",        "(none)",                  archive_read))
-        r(Tool("task_context_read",   "Read saved task context (pause/resume)","(none)",                 task_context_read))
-        r(Tool("task_context_write",  "Save task context for later resumption","content",                task_context_write))
-        r(Tool("summary_read",        "Read L0 compressed history summary",   "(none)",                  summary_read))
+        self.register(Tool(
+            "python_exec",
+            "Execute Python code — your universal tool for all tasks",
+            "code",
+            python_exec
+        ))
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -885,109 +598,56 @@ class ToolRegistry:
 
 def parse_tool_calls(text: str) -> List[Dict[str, Any]]:
     """
-    Extract tool calls from agent output. Supports multiple formats for robustness
-    with small LLMs that produce varied output formats.
+    Extract python_exec tool calls from agent output.
+    Supports multiple formats for robustness with small LLMs.
 
-    Formats supported:
-      Format 1: TOOL: name | param1=value1 | param2=value2 (single line)
-      Format 2: TOOL_CALL: name(param1="value1", param2="value2")
-      Format 3: TOOL: python_exec followed by ```python code block ```
-      Format 4: TOOL: name key=value (no pipes, fallback)
-      Format 5: TOOL: write_file | path=X followed by ``` code block ``` (multi-line content)
-      Format 6: TOOL: name | ... | content=triple-quoted-string (triple-quoted multi-line)
+    Primary format:
+      TOOL: python_exec followed by ```python code block ```
+
+    Fallback formats:
+      TOOL: python_exec followed by ``` code block ```
+      TOOL: python_exec | code=...
+      Bare ```python blocks with tool-like context
     """
     calls = []
-    seen = set()  # Deduplicate by (tool, repr(args))
+    seen = set()
 
-    def _add_call(tool: str, args: dict):
-        key = (tool, repr(sorted(args.items())))
-        if key not in seen:
-            seen.add(key)
-            calls.append({"tool": tool, "args": args})
+    def _add_call(code: str):
+        code = code.strip()
+        if code and code not in seen:
+            seen.add(code)
+            calls.append({"tool": "python_exec", "args": {"code": code}})
 
-    # Format 6: Triple-quoted content: TOOL: name | ... | content="""...""" or content='''...'''
-    for m in re.finditer(
-        r'(?:TOOL|Tool|tool):\s*(\w+)\s*\|(.+?)\|\s*content\s*=\s*(?:"{3}|\'{3})\s*\n(.*?)(?:"{3}|\'{3})',
-        text, re.DOTALL | re.IGNORECASE
-    ):
-        name = m.group(1)
-        args = {}
-        for pair in m.group(2).split("|"):
-            pair = pair.strip()
-            if "=" in pair:
-                k, v = pair.split("=", 1)
-                args[k.strip()] = v.strip().strip('"').strip("'")
-        args["content"] = m.group(3).strip()
-        _add_call(name, args)
-
-    # Format 5: write_file/append_file with path, followed by code block for content
-    for m in re.finditer(
-        r'(?:TOOL|Tool|tool):\s*(write_file|append_file)\s*\|\s*path\s*=\s*(\S+?)\s*(?:\|[^\n]*)?\n\s*```[^\n]*\n(.*?)```',
-        text, re.DOTALL | re.IGNORECASE
-    ):
-        name = m.group(1)
-        path = m.group(2).strip().strip('"').strip("'")
-        content = m.group(3).strip()
-        _add_call(name, {"path": path, "content": content})
-
-    # Format 3: TOOL: python_exec followed by ```python ... ``` (case-insensitive)
+    # Format 1 (primary): TOOL: python_exec followed by ```python ... ```
     for m in re.finditer(
         r'(?:TOOL|Tool|tool):\s*python_exec\s*\n\s*```[^\n]*\n(.*?)```',
         text, re.DOTALL | re.IGNORECASE
     ):
-        _add_call("python_exec", {"code": m.group(1).strip()})
+        _add_call(m.group(1))
 
-    # Format 1: TOOL: name | key=value | key=value (single line, case-insensitive)
-    for m in re.finditer(r'(?:TOOL|Tool|tool):\s*(\w+)\s*\|(.+?)(?:\n|$)', text, re.IGNORECASE):
-        name = m.group(1)
-        # Skip if this line is followed by a code block (handled by Format 5)
-        line_end_pos = m.end()
-        remaining = text[line_end_pos:line_end_pos + 20].strip()
-        if remaining.startswith("```"):
-            continue
-        args = {}
-        for pair in m.group(2).split("|"):
-            pair = pair.strip()
-            if "=" in pair:
-                k, v = pair.split("=", 1)
-                args[k.strip()] = v.strip().strip('"').strip("'")
-        _add_call(name, args)
-
-    # Format 2: TOOL_CALL: name(key="value", ...)
-    for m in re.finditer(r'TOOL_CALL:\s*(\w+)\(([^)]*)\)', text, re.DOTALL):
-        name = m.group(1)
-        args = {}
-        for pm in re.finditer(
-            r'(\w+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|\'((?:[^\'\\]|\\.)*)\'|([^,\)]+))',
-            m.group(2)
+    # Format 2: TOOL: python_exec followed by ``` ... ``` (no language tag)
+    if not calls:
+        for m in re.finditer(
+            r'(?:TOOL|Tool|tool):\s*python_exec\s*\n\s*```\n(.*?)```',
+            text, re.DOTALL | re.IGNORECASE
         ):
-            key = pm.group(1)
-            val = pm.group(2) or pm.group(3) or (pm.group(4) or "").strip()
-            args[key] = val
-        _add_call(name, args)
+            _add_call(m.group(1))
 
-    # Format 4: Simple TOOL: name key=value (fallback if nothing else matched)
+    # Format 3: TOOL: python_exec | code=... (single line, legacy support)
     if not calls:
-        for m in re.finditer(r'(?:TOOL|Tool|tool):\s*(\w+)\s+(\w+=.+?)(?:\n|$)', text, re.IGNORECASE):
-            name = m.group(1)
-            args = {}
-            for pair in re.finditer(r'(\w+)=(?:"([^"]*)"|\'([^\']*)\'|([^\s|]+))', m.group(2)):
-                args[pair.group(1)] = pair.group(2) or (pair.group(3) or "").strip("'") or (pair.group(4) or "").strip()
-            if args:
-                _add_call(name, args)
+        for m in re.finditer(
+            r'(?:TOOL|Tool|tool):\s*python_exec\s*\|\s*code\s*=\s*(.*?)(?:\n|$)',
+            text, re.IGNORECASE
+        ):
+            _add_call(m.group(1))
 
-    # Format 7 (fallback): TOOL:name|key=value (no spaces at all)
+    # Format 4: Just ```python blocks in context (fallback for models that forget TOOL:)
     if not calls:
-        for m in re.finditer(r'(?:TOOL|Tool|tool):(\w+)\|(.+?)(?:\n|$)', text, re.IGNORECASE):
-            name = m.group(1)
-            args = {}
-            for pair in m.group(2).split("|"):
-                pair = pair.strip()
-                if "=" in pair:
-                    k, v = pair.split("=", 1)
-                    args[k.strip()] = v.strip().strip('"').strip("'")
-            if args:
-                _add_call(name, args)
+        for m in re.finditer(r'```python\n(.*?)```', text, re.DOTALL):
+            code = m.group(1).strip()
+            # Only treat as tool call if it looks like executable code (not just a code snippet in explanation)
+            if code and any(kw in code for kw in ['import ', 'print(', 'open(', 'os.', 'subprocess', 'with ', 'def ', 'for ', 'if ']):
+                _add_call(code)
 
     return calls
 
@@ -1397,17 +1057,17 @@ class PlannerAgent(SubAgent):
     def __init__(self, session: 'Session'):
         super().__init__("planner", (
             "You decompose complex tasks into clear, ordered steps. "
-            "Think about: what files to create, what order to work in, what to test. "
-            "Output a numbered plan with concrete actions."
+            "Every step should translate to Python code (using python_exec). "
+            "Think: what Python scripts to write, what to test, in what order."
         ), session)
 
     def run(self, task: str, context: str = "") -> str:
         result = llm([
             {"role": "system", "content": (
-                "You are the PLANNER agent. Your job is to decompose tasks into steps.\n"
-                "Output a numbered plan. Each step should be a concrete, actionable item.\n"
-                "Focus on: what files to create, what code to write, what to test.\n"
-                "Be specific — include filenames, function names, and expected behaviors."
+                "You are the PLANNER agent. Decompose tasks into concrete steps.\n"
+                "Each step must be executable via Python (using python_exec tool).\n"
+                "Include: filenames, function signatures, test commands.\n"
+                "Remember: the agent uses Python for EVERYTHING (files, shell, computation)."
             )},
             {"role": "user", "content": f"Create a step-by-step plan for:\n{task}\n\nContext:\n{context[:2000]}"}
         ])
@@ -1420,23 +1080,18 @@ class CoderAgent(SubAgent):
 
     def __init__(self, session: 'Session'):
         super().__init__("coder", (
-            "You write clean, tested Python code. You use python_exec for everything. "
-            "Always test code immediately after writing it. "
-            "Create files with open().write(), run them with subprocess. "
-            "Stay in the workspace directory."
+            "You write clean, tested Python code. python_exec is your only tool. "
+            "Create files with open().write(), test with subprocess.run(), debug with print(). "
+            "Always verify your code works before reporting done."
         ), session)
 
     def run(self, task: str, context: str = "") -> str:
         result = llm([
             {"role": "system", "content": (
-                "You are the CODER agent. You write Python code to accomplish tasks.\n"
-                "RULES:\n"
-                "1. Use python_exec to create and run ALL code\n"
-                "2. Create files with: open('file.py', 'w').write(code)\n"
-                "3. Test immediately: subprocess.run([sys.executable, 'file.py'])\n"
-                "4. If it fails, debug and fix\n"
-                "5. Report what you created and verified\n\n"
-                "Output TOOL: python_exec calls with code blocks."
+                "You are the CODER agent. Write Python code to accomplish tasks.\n"
+                "Your ONLY tool is python_exec. Output TOOL: python_exec with ```python blocks.\n"
+                "Pattern: create file with open().write() -> test with subprocess.run() -> verify output.\n"
+                "If it fails, read the error and fix it. Always print() results."
             )},
             {"role": "user", "content": f"Write code for:\n{task}\n\nContext:\n{context[:2000]}"}
         ])
@@ -1450,21 +1105,20 @@ class ReviewerAgent(SubAgent):
     def __init__(self, session: 'Session'):
         super().__init__("reviewer", (
             "You review code for correctness, quality, and completeness. "
-            "Check for: bugs, missing error handling, edge cases, test coverage. "
-            "Use python_exec to run tests and verify code works properly."
+            "Use python_exec to actually run and test code. "
+            "Check for bugs, edge cases, and verify output matches expectations."
         ), session)
 
     def run(self, task: str, context: str = "") -> str:
         result = llm([
             {"role": "system", "content": (
-                "You are the REVIEWER agent. You verify code quality and correctness.\n"
-                "REVIEW CHECKLIST:\n"
-                "1. Does the code run without errors?\n"
-                "2. Does it handle edge cases?\n"
-                "3. Is the output correct?\n"
-                "4. Are there any bugs or security issues?\n"
-                "5. Is it well-structured and readable?\n\n"
-                "Use python_exec to actually RUN the code and verify it."
+                "You are the REVIEWER agent. Verify code quality by RUNNING it.\n"
+                "Use python_exec to:\n"
+                "1. Run the code and check for errors\n"
+                "2. Test edge cases\n"
+                "3. Verify output correctness\n"
+                "4. Check for bugs\n"
+                "Report: pass/fail status and any issues found."
             )},
             {"role": "user", "content": f"Review:\n{task}\n\nCode/Context:\n{context[:2000]}"}
         ])
@@ -1854,31 +1508,31 @@ class MemoryManager:
 
 PHASES = {
     THINK_QUICK: [
-        ("Direct Response", "Give a direct, clear answer. If the task requires creating a file, describe exactly what file to create and what it should contain. If the task requires code, write the code. Be specific and actionable, not vague."),
+        ("Direct Response", "Give a direct answer. If a file/code is needed, specify exactly what file to create, what code it should contain, and how to test it."),
     ],
     THINK_STANDARD: [
-        ("Query Analysis",       "Analyze what the user actually needs. If they want a file/tool/script created, identify: (1) filename, (2) what the code/content should do, (3) any inputs/outputs. Rephrase the core request."),
-        ("Decomposition",        "Break the task into concrete steps. Example: Step 1: write the .py file, Step 2: test it by running it, Step 3: verify output. List exact filenames and function names needed."),
-        ("Critical Evaluation",  "Check your plan for problems: missing imports? edge cases? wrong file paths? Would the code actually work if you ran it? Fix any issues."),
-        ("Synthesis",            "Write a clear execution plan. List the exact TOOL calls needed in order. Include the actual code/content for each file to create."),
+        ("Understand",       "What does the user need? List: (1) output type (file/code/text/data), (2) specific requirements, (3) success criteria."),
+        ("Plan Steps",       "List concrete steps: Step 1: create X, Step 2: test Y, etc. Include exact filenames and function names."),
+        ("Check Problems",   "Identify what could go wrong: missing imports? wrong paths? edge cases? List and fix each issue in the plan."),
+        ("Execution Plan",   "Final plan: list every python_exec call needed, in order, with the actual code to write."),
     ],
     THINK_DEEP: [
-        ("Intent Extraction",    "What does the user REALLY want? If they say 'make a tool', what specific tool? What should it do? What format should it be in? List all requirements, explicit and implicit."),
-        ("Knowledge Mapping",    "What Python knowledge is needed? Libraries? Data structures? Algorithms? File formats? List everything needed to build this correctly."),
-        ("Decomposition",        "Break into sub-tasks with dependencies. Which files need creating first? Which need testing? Create a task order with exact filenames."),
-        ("Multi-Angle Analysis", "Consider multiple approaches. For a Python tool: CLI script vs function library vs class-based? Pick the simplest that fully works. Justify your choice."),
-        ("Critical Challenge",   "Try to BREAK your approach. What inputs would fail? What edge cases exist? Are there security issues? Would the code actually run without errors?"),
-        ("Refined Synthesis",    "Final plan: list every file to create, every tool call to make, in order. Include actual code snippets. This plan must be executable."),
+        ("Deep Understanding","What does the user REALLY want? List all requirements: explicit, implicit, and quality expectations."),
+        ("Knowledge Needed",  "What Python knowledge is needed? Libraries, algorithms, data structures, file formats. List everything."),
+        ("Task Breakdown",    "Break into ordered sub-tasks with dependencies. Which files first? Which need testing? Exact filenames."),
+        ("Approach Selection", "Consider 2-3 approaches. Pick the simplest that fully works. Justify your choice in one sentence."),
+        ("Find Weaknesses",   "Try to break your approach. What inputs fail? What edge cases exist? Fix each weakness."),
+        ("Final Blueprint",   "Write the complete execution plan: list every file to create, every python_exec call, every test to run."),
     ],
     THINK_EXHAUSTIVE: [
-        ("Deep Intent Mining",   "Extract surface intent, hidden intent, and meta-goals. If user says 'make a calculator', do they want CLI? GUI? What operations? What number formats?"),
-        ("Knowledge Audit",      "Exhaustively list all knowledge needed: algorithms, libraries, file structure, error handling, testing approach. Identify unknowns."),
-        ("Problem Architecture", "Full architecture: modules, functions, classes, interfaces, data flow. Draw the structure. List all files with their purposes."),
-        ("Approach Generation",  "Generate 3+ distinct implementations with pros/cons. Score each on: correctness, simplicity, extensibility, testability."),
-        ("Approach Scoring",     "Pick the best approach with detailed justification. Include complete pseudocode or actual code for the winning approach."),
-        ("Devil's Advocate",     "Attack the chosen approach aggressively. Find every weakness. How would it fail? Fix each weakness in your design."),
-        ("Cross-Validation",     "Verify the solution against the original requirements. Does every requirement have a corresponding feature? Are there untested paths?"),
-        ("Master Synthesis",     "Definitive execution plan with all code, all tool calls, all test cases. This is the final blueprint — make it actionable."),
+        ("Intent Mining",     "Surface intent + hidden intent + quality expectations. If user says 'make X', what exactly should X do?"),
+        ("Knowledge Audit",   "All knowledge needed: algorithms, libraries, error handling, testing approach. Identify unknowns."),
+        ("Architecture",      "Full structure: modules, functions, classes, data flow. List all files with purposes."),
+        ("Alternatives",      "Generate 3+ approaches with pros/cons. Score: correctness, simplicity, extensibility."),
+        ("Best Approach",     "Pick best approach with justification. Include complete pseudocode or actual code."),
+        ("Stress Test",       "Attack chosen approach. Find every weakness. How would it fail? Fix each one."),
+        ("Verify Coverage",   "Does every requirement have a feature? Are there untested paths? Map requirements to code."),
+        ("Master Plan",       "Definitive execution plan: all code, all tests, all verification steps. Ready to execute."),
     ],
 }
 
@@ -1927,9 +1581,11 @@ class ReasoningEngine:
         if any(w in ql for w in ["hello", "hi ", "hey", "thanks", "bye", "what is", "who is"]):
             base_depth = THINK_QUICK
         elif any(w in ql for w in ["build", "create", "implement", "develop", "make", "refactor",
-                                    "debug", "fix", "test", "optimize", "design", "architect"]):
+                                    "debug", "fix", "test", "optimize", "design", "architect",
+                                    "game", "story", "guide", "tutorial", "dataset"]):
             base_depth = THINK_STANDARD  # At minimum standard for actionable tasks
-        elif any(w in ql for w in ["complex", "exhaustive", "all possible", "comprehensive"]):
+        elif any(w in ql for w in ["complex", "exhaustive", "all possible", "comprehensive",
+                                    "full", "complete", "detailed", "thorough"]):
             base_depth = THINK_DEEP
         else:
             base_depth = THINK_STANDARD
@@ -1939,7 +1595,7 @@ class ReasoningEngine:
             try:
                 result = llm([
                     {"role": "system", "content": "Rate query complexity. Reply with ONLY a single digit 1-4.\n1=simple/greeting  2=moderate  3=complex  4=extremely complex"},
-                    {"role": "user", "content": f"Rate this: {query[:300]}"}
+                    {"role": "user", "content": f"Rate this: {query[:1300]}"}
                 ])
                 m = re.search(r'[1-4]', result)
                 if m:
@@ -1967,25 +1623,23 @@ class ReasoningEngine:
 
     def run_phase(self, phase_name: str, instruction: str, query: str, accumulated: str) -> str:
         UI.phase(phase_name)
-        # Inject session memory into EVERY reasoning phase so agents remember
+        # Inject session memory into reasoning phases
         mem_context = ""
         if self.memory:
-            mem_context = self.memory.assemble_memory(max_chars=800)
+            mem_context = self.memory.assemble_memory(max_chars=600)
             if mem_context:
-                mem_context = f"\n\nSESSION MEMORY:\n{mem_context}\n"
+                mem_context = f"\nMEMORY: {mem_context}\n"
         result = llm([
             {"role": "system", "content": (
-                "You are a detailed reasoning sub-agent. "
-                "Think step by step. Be specific and thorough. "
-                "If the task involves creating files or code, describe exactly what files to create, "
-                "what functions/classes they need, and what the code should do. "
-                "Output ONLY your analysis — be concrete, not abstract."
+                "You are a reasoning agent for a Python CLI. Think step by step. "
+                "Be specific and concrete — output actionable analysis, not vague descriptions. "
+                "The agent uses python_exec for ALL tasks (files, shell, computation)."
                 f"{mem_context}"
             )},
             {"role": "user", "content": (
                 f"PHASE: {phase_name}\nINSTRUCTION: {instruction}\n\n"
-                f"USER QUERY: {query}\n\n"
-                f"ACCUMULATED CONTEXT:\n{accumulated[:MAX_CONTEXT_CHARS]}"
+                f"QUERY: {query}\n\n"
+                f"CONTEXT:\n{accumulated[:MAX_CONTEXT_CHARS // 2]}"
             )}
         ])
         preview = result[:300] + ("..." if len(result) > 300 else "")
@@ -2043,6 +1697,49 @@ class ReasoningEngine:
 
 
 # ═══════════════════════════════════════════════════════════════════════════
+#  ERROR RECOVERY INTELLIGENCE
+# ═══════════════════════════════════════════════════════════════════════════
+
+def _error_recovery_hint(error_text: str) -> str:
+    """Analyze an error message and return a specific, actionable fix hint.
+    This is significantly more helpful than 'read the error and fix it'."""
+    el = error_text.lower()
+    
+    if "no such file or directory" in el or "filenotfounderror" in el:
+        return "File doesn't exist. Check the filename/path. Create it first with open()."
+    elif "permission" in el or "access denied" in el:
+        return "Permission denied. Check file is not read-only. Try a different path."
+    elif "syntaxerror" in el:
+        return "Syntax error in your code. Check for missing colons, parentheses, quotes, or indentation."
+    elif "indentationerror" in el:
+        return "Indentation error. Use consistent 4-space indentation. Check mixed tabs/spaces."
+    elif "nameerror" in el:
+        return "Name not defined. Check for typos in variable/function names. Add missing imports."
+    elif "importerror" in el or "modulenotfounderror" in el:
+        return "Module not found. Install it with: subprocess.run('pip install MODULE', shell=True)"
+    elif "typeerror" in el and "argument" in el:
+        return "Wrong argument type. Check function signature and argument types."  
+    elif "keyerror" in el:
+        return "Key not found in dict. Use .get(key, default) instead of [key]."
+    elif "indexerror" in el:
+        return "Index out of range. Check list length before accessing by index."
+    elif "valueerror" in el:
+        return "Invalid value. Check data format and conversion (int(), float(), json.loads())."
+    elif "zerodivisionerror" in el:
+        return "Division by zero. Add a check: if divisor != 0 before dividing."
+    elif "timeout" in el:
+        return "Execution timed out. Break into smaller operations or increase timeout."
+    elif "connectionerror" in el or "urlopen" in el:
+        return "Network error. Check URL is correct. Add try/except for network failures."
+    elif "unicodedecodeerror" in el or "encoding" in el:
+        return "Encoding error. Use open(file, encoding='utf-8', errors='replace')."
+    elif "json" in el and "decode" in el:
+        return "Invalid JSON. Check the format. Use try/except around json.loads()."
+    else:
+        return "Read the error traceback carefully. Fix the specific line mentioned and retry."
+
+
+# ═══════════════════════════════════════════════════════════════════════════
 #  AGENTIC EXECUTION LOOP — iterates with tools until task complete
 # ═══════════════════════════════════════════════════════════════════════════
 
@@ -2054,11 +1751,16 @@ class AgenticLoop:
         self.memory = memory
 
     def execute(self, task: str, reasoning_summary: str, history: List[Dict],
-                mode: str = MODE_APPROVE, approval_fn: Optional[Callable] = None) -> Tuple[str, List[str]]:
+                mode: str = MODE_APPROVE, approval_fn: Optional[Callable] = None,
+                classification: Optional[Dict] = None) -> Tuple[str, List[str]]:
         """Run agentic loop. Returns (final_answer, iteration_logs)."""
         UI.header("AGENTIC EXECUTION LOOP", C.BYELLOW)
         logs = []
         tool_calls_total = 0
+
+        # Get task-type specific hint
+        task_type = (classification or {}).get("task_type", "task")
+        type_hint = TASK_TYPE_HINTS.get(task_type, "")
 
         for iteration in range(1, MAX_ITERATIONS + 1):
             UI.agent("Loop", f"Iteration {iteration}/{MAX_ITERATIONS}")
@@ -2069,50 +1771,85 @@ class AgenticLoop:
                 memory = self.memory.assemble_memory(max_chars=1000)
             else:
                 memory = self.session.read("MEMORY.md")[:800]
-            recent_logs = "\n".join(logs[-3:]) if logs else "(first iteration)"
+            # Smart log compilation — keep recent and summarize old
+            if len(logs) <= 5:
+                recent_logs = "\n".join(logs) if logs else "(first iteration)"
+            else:
+                # Keep last 3 full + summarize older ones
+                old_summary = " | ".join(
+                    l.split("]", 1)[-1].strip()[:60] for l in logs[:-3]
+                )
+                recent_logs = f"Earlier: {old_summary}\n---\n" + "\n".join(logs[-3:])
 
             tools_text = self.session.tools.tools_prompt()
 
+            # Build task-type aware prompt
+            type_section = f"\n{type_hint}\n" if type_hint else ""
+
+            # Iteration-phase guidance: early = act, mid = verify, late = wrap up
+            max_iter = Config.get('max_iterations', MAX_ITERATIONS) or MAX_ITERATIONS
+            if iteration <= 2:
+                phase_guidance = "PHASE: Create files NOW. Use open().write() to save code, then subprocess to test."
+            elif iteration <= max_iter // 2:
+                phase_guidance = "PHASE: Continue building. Check results, fix errors, create more files."
+            elif iteration <= max_iter - 2:
+                phase_guidance = "PHASE: Verify everything. Run files, check output, fix remaining bugs."
+            else:
+                phase_guidance = "PHASE: Final iteration. Wrap up and say DONE: listing files created."
+
             prompt = (
-                f"You are an expert Python developer and agentic executor.\n"
-                f"You solve tasks by writing and running Python code.\n"
-                f"Iteration {iteration}/{Config.get('max_iterations', MAX_ITERATIONS)}.\n\n"
-                f"TASK: {task}\n\n"
-                f"REASONING:\n{reasoning_summary[:MAX_CONTEXT_CHARS]}\n\n"
-                f"CONTEXT:\n{context[:500]}\n\n"
-                f"MEMORY:\n{memory[:500]}\n\n"
-                f"RECENT ACTIONS:\n{recent_logs}\n\n"
+                f"Iteration {iteration}/{max_iter}. Workspace: {self.session.workspace}\n\n"
+                f"TASK: {task}\n"
+                f"{type_section}\n"
+                f"{phase_guidance}\n\n"
+                f"PLAN:\n{reasoning_summary[:MAX_CONTEXT_CHARS // 2]}\n\n"
+                f"RECENT RESULTS:\n{recent_logs}\n\n"
                 f"{PYTHON_FIRST_PROMPT}\n\n"
-                f"OTHER AVAILABLE TOOLS (use python_exec first, but these are also available):\n"
-                f"{tools_text}\n\n"
-                "IMPORTANT: Prefer python_exec with open() for creating files.\n"
-                "This avoids large content in tool parameters.\n"
-                "Be decisive. Take action NOW."
+                "Respond with TOOL: python_exec to create/run files, THINK: to plan, or DONE: when files are created and tested."
             )
 
             response = llm([
                 {"role": "system", "content": (
-                    "You are an agentic executor. You USE python_exec to complete tasks. "
-                    "Always respond with TOOL:, THINK:, or DONE: format. "
-                    "Use python_exec with open() to create files. "
-                    "Use python_exec with subprocess to run and test code. "
-                    "You MUST use tools — do not just talk about what you'd do."
+                    "You are a BUILDER agent. You BUILD things by creating files and running them.\n"
+                    "Your ONE tool: python_exec. Use it to write files with open().write() and run them with subprocess.\n"
+                    "NEVER output code as your answer. ALWAYS save code to .py files, then test them.\n"
+                    "RESPOND WITH ONLY: TOOL: python_exec, THINK:, or DONE:\n"
+                    "DONE means files are created and tested. Report what files you made."
                 )},
                 {"role": "user", "content": prompt}
             ])
 
             UI.info(response[:400] + ("..." if len(response) > 400 else ""))
 
-            # Check DONE
+            # Check DONE — with quality gates
             done = extract_done_signal(response)
             if done:
-                UI.success("Task complete!")
-                return done, logs
+                needs_files = task_type in ("code", "game", "creative", "data", "docs", "task")
+                # Gate 1: Must have used tools for file-creating tasks
+                if needs_files and tool_calls_total == 0:
+                    logs.append(f"[QUALITY GATE] You said DONE but created no files. You MUST use TOOL: python_exec to write files first.")
+                    if iteration < MAX_ITERATIONS:
+                        logs.append("[ACTION REQUIRED] Use open().write() to create the files, then test them.")
+                        continue
+                # Gate 2: Don't allow DONE on iteration 1 for complex tasks (complexity >= 3)
+                elif needs_files and iteration <= 1 and (classification or {}).get("complexity", 1) >= 3:
+                    logs.append(f"[QUALITY GATE] Complex task — cannot complete in 1 iteration. Continue building.")
+                    continue
+                else:
+                    UI.success("Task complete!")
+                    return done, logs
 
-            # Check THINK
+            # Check THINK — but limit consecutive thinks to prevent loops
             think_match = re.search(r'THINK:\s*(.*)', response, re.DOTALL)
             if think_match and not parse_tool_calls(response):
-                logs.append(f"[Think {iteration}] {think_match.group(1)[:200]}")
+                think_text = think_match.group(1)[:200]
+                consecutive_thinks = sum(1 for l in logs[-3:] if l.startswith("[Think"))
+                if consecutive_thinks >= 2:
+                    # Too many THINKs — force action
+                    logs.append(f"[Think {iteration}] {think_text}")
+                    logs.append("[NUDGE] Stop thinking and START BUILDING. Use TOOL: python_exec NOW.")
+                else:
+                    logs.append(f"[Think {iteration}] {think_text}")
                 continue
 
             # Process tool calls
@@ -2149,16 +1886,43 @@ class AgenticLoop:
                     self.session.tools.call_count += 1
 
                     if result.success:
-                        UI.success(f"Result: {result.output[:200]}")
-                        logs.append(f"[{tc['tool']}] OK: {result.output[:300]}")
+                        output_preview = result.output[:300]
+                        UI.success(f"Result: {output_preview[:200]}")
+                        logs.append(f"[python_exec] OK: {output_preview}")
                     else:
-                        UI.error(f"Error: {result.error[:200]}")
-                        logs.append(f"[{tc['tool']}] ERR: {result.error[:300]}")
+                        error_text = result.error[:300] if result.error else result.output[:300]
+                        UI.error(f"Error: {error_text[:200]}")
+                        # Analyze error and provide specific recovery hint
+                        hint = _error_recovery_hint(error_text)
+                        logs.append(f"[python_exec] ERROR: {error_text}")
+                        logs.append(f"[FIX HINT] {hint}")
             else:
-                # No tool calls parsed — nudge the model to use tools next iteration
-                logs.append(f"[Iter {iteration}] No tool calls detected. {response[:200]}")
-                if iteration < MAX_ITERATIONS:
-                    logs.append("[HINT] Remember: use TOOL: format to take action, e.g. TOOL: write_file | path=file.py")
+                # No tool calls parsed — the model is giving text instead of using tools
+                response_preview = response[:150].replace('\n', ' ')
+                logs.append(f"[Iter {iteration}] No tool call detected: {response_preview}")
+                
+                # Check if model tried to output code as text (common mistake)
+                has_code_block = '```' in response and ('def ' in response or 'print(' in response or 'import ' in response)
+                if has_code_block:
+                    logs.append(
+                        "[WRONG FORMAT] You wrote code as text. SAVE IT TO A FILE instead:\n"
+                        "TOOL: python_exec\n"
+                        "```python\n"
+                        "with open('output.py', 'w') as f:\n"
+                        "    f.write('''YOUR CODE HERE''')\n"
+                        "print('Created output.py')\n"
+                        "```"
+                    )
+                else:
+                    logs.append(
+                        "[NUDGE] Do NOT describe what to do. USE THE TOOL:\n"
+                        "TOOL: python_exec\n"
+                        "```python\n"
+                        "with open('filename.py', 'w') as f:\n"
+                        "    f.write('your code')\n"
+                        "print('Created filename.py')\n"
+                        "```"
+                    )
 
             # Guided mode: let user chirp in
             if mode == MODE_GUIDED:
@@ -2207,6 +1971,30 @@ class Orchestrator:
             "copy", "open", "edit", "modify", "update", "append", "remove",
             "make", "build", "tool", "generate", "set up", "setup", "configure",
         ])
+        # Creative writing keywords
+        creative_kw = any(w in ql for w in [
+            "story", "narrative", "poem", "essay", "novel", "chapter", "creative",
+            "fiction", "write a story", "tale", "short story", "screenplay",
+            "dialogue", "character", "plot", "writing", "prose", "verse",
+        ])
+        # Data synthesis keywords
+        data_kw = any(w in ql for w in [
+            "dataset", "csv", "json data", "synthetic", "generate data", "data",
+            "spreadsheet", "table", "records", "sample data", "mock data",
+            "training data", "rows", "schema",
+        ])
+        # Documentation keywords
+        docs_kw = any(w in ql for w in [
+            "guide", "tutorial", "how-to", "how to", "walkthrough", "readme",
+            "manual", "documentation", "instructions", "handbook", "reference",
+            "explain how", "step by step", "steps to",
+        ])
+        # Game keywords
+        game_kw = any(w in ql for w in [
+            "game", "play", "puzzle", "interactive", "simulation",
+            "quiz", "trivia", "adventure", "rpg", "tic-tac-toe",
+            "hangman", "snake", "tetris", "chess",
+        ])
         simple_kw = any(w in ql for w in ["hello", "hi ", "hey", "thanks", "thank you", "bye", "how are you"])
         # Force code+tools for any task that clearly needs them
         if any(w in ql for w in ["make", "build", "create", "develop", "implement", "write"]):
@@ -2220,24 +2008,44 @@ class Orchestrator:
                 "TOOLS: no\n"
                 "CODE: no\n"
                 "COMPLEXITY: 2\n\n"
-                "TYPE: question, task, code, creative, or conversation\n"
+                "TYPE: question, task, code, creative, data, docs, game, or conversation\n"
                 "TOOLS: yes if user wants files created/read/modified, otherwise no\n"
                 "CODE: yes if user wants code written, a program made, or calculations, otherwise no\n"
                 "COMPLEXITY: 1=trivial 2=moderate 3=complex 4=very complex\n\n"
                 "Examples:\n"
-                "'make a calculator program' -> TYPE: code, TOOLS: yes, CODE: yes, COMPLEXITY: 3\n"
-                "'create a fibonacci tool' -> TYPE: code, TOOLS: yes, CODE: yes, COMPLEXITY: 2\n"
-                "'hello' -> TYPE: conversation, TOOLS: no, CODE: no, COMPLEXITY: 1\n"
-                "'what is 2+2' -> TYPE: question, TOOLS: no, CODE: no, COMPLEXITY: 1"
+                "'make a calculator' -> TYPE: code, TOOLS: yes, CODE: yes, COMPLEXITY: 3\n"
+                "'write a story about dragons' -> TYPE: creative, TOOLS: yes, CODE: no, COMPLEXITY: 3\n"
+                "'generate a CSV dataset' -> TYPE: data, TOOLS: yes, CODE: yes, COMPLEXITY: 2\n"
+                "'make a how-to guide' -> TYPE: docs, TOOLS: yes, CODE: no, COMPLEXITY: 3\n"
+                "'create a snake game' -> TYPE: game, TOOLS: yes, CODE: yes, COMPLEXITY: 4\n"
+                "'hello' -> TYPE: conversation, TOOLS: no, CODE: no, COMPLEXITY: 1"
             )},
             {"role": "user", "content": f"Classify: {query[:400]}"}
         ])
 
+        # Determine task_type from keywords for routing
+        task_type = "task"
+        if creative_kw:
+            task_type = "creative"
+        elif game_kw:
+            task_type = "game"
+        elif data_kw:
+            task_type = "data"
+        elif docs_kw:
+            task_type = "docs"
+        elif code_kw:
+            task_type = "code"
+        elif simple_kw:
+            task_type = "conversation"
+
         c = {
-            "type": "conversation" if simple_kw else "code" if code_kw else "task" if tool_kw else "question",
-            "tools": tool_kw or code_kw,  # If code is detected, tools are almost always needed too
-            "code": code_kw,
-            "complexity": 1 if simple_kw else 3 if (code_kw and tool_kw) else 2,
+            "type": task_type if task_type != "task" else (
+                "conversation" if simple_kw else "code" if code_kw else "task" if tool_kw else "question"
+            ),
+            "task_type": task_type,  # granular type for prompt routing
+            "tools": tool_kw or code_kw or creative_kw or data_kw or docs_kw or game_kw,
+            "code": code_kw or game_kw or data_kw,
+            "complexity": 1 if simple_kw else 4 if game_kw else 3 if (code_kw and tool_kw) else 3 if creative_kw else 2,
         }
 
         # Override with LLM output where available, but never downgrade keyword detections
@@ -2266,15 +2074,22 @@ class Orchestrator:
         """Select the best sub-agent based on task classification.
         Returns agent name: 'planner', 'coder', 'reviewer', or 'default'."""
         ctype = classification.get("type", "question")
+        task_type = classification.get("task_type", ctype)
         complexity = classification.get("complexity", 1)
         has_code = classification.get("code", False)
         has_tools = classification.get("tools", False)
 
+        # Games always need planner (complex)
+        if task_type == "game":
+            return "planner"
         # Complex multi-step tasks -> planner first
         if complexity >= 4 and (has_code or has_tools):
             return "planner"
         # Code tasks -> coder
-        if has_code or ctype == "code":
+        if has_code or ctype == "code" or task_type in ("code", "data"):
+            return "coder"
+        # Creative/docs tasks use coder (writes files via python)
+        if task_type in ("creative", "docs"):
             return "coder"
         # File/tool tasks -> coder (python-first)
         if has_tools:
@@ -2296,19 +2111,44 @@ class Orchestrator:
             goal = self.session.read("GOAL.md")[:300]
             assembled_mem = f"MEMORY:\n{assembled_mem}\n\nGOAL:\n{goal}"
 
+        # Task-type specific synthesis instructions
+        task_type = classification.get("task_type", "task")
+        used_tools = bool(loop_result and loop_result.strip())
+        
+        type_synthesis = {
+            "code": "List the files you created, what each does, and how to run them (e.g., 'python game.py').",
+            "creative": "Mention the file where the content was saved and summarize what you wrote.",
+            "data": "Mention the data file, its format, record count, and fields.",
+            "docs": "Mention the doc file created and summarize its sections.",
+            "game": "Mention the game file, how to play it (e.g., 'python rpg.py'), its controls and features.",
+        }.get(task_type, "")
+
+        # Build synthesis instructions based on whether tools were actually used
+        if used_tools:
+            instructions = (
+                "INSTRUCTIONS — REPORT WHAT YOU BUILT:\n"
+                "- Summarize WHAT FILES were created and WHAT THEY DO.\n"
+                "- Tell the user HOW TO RUN the files (e.g., 'Run: python game.py').\n"
+                "- Mention any test results or outputs.\n"
+                + (f"- {type_synthesis}\n" if type_synthesis else "")
+                + "- Do NOT output raw code in your answer — the code is already saved in files.\n"
+                "- Do NOT regenerate or rewrite the code. Just describe what was built.\n"
+                "- Be concise: 'I created X that does Y. Run it with Z.'\n"
+            )
+        else:
+            instructions = (
+                "INSTRUCTIONS:\n"
+                "- Give a direct, helpful answer to the question.\n"
+                "- Be clear and concise.\n"
+                "- Reference relevant previous conversation context when appropriate.\n"
+            )
+
         system = (
-            "You are an advanced AI assistant delivering a final answer.\n\n"
+            "You are an AI assistant summarizing completed work.\n\n"
             f"{assembled_mem}\n\n"
-            f"Your reasoning analysis:\n{reasoning_text}\n\n"
-            + (f"TOOL ACTIONS COMPLETED:\n{loop_result[:1500]}\n\n" if loop_result else "")
-            + "INSTRUCTIONS:\n"
-            "- If tools were used (files created, code run), summarize WHAT WAS DONE and the results.\n"
-            "  Example: 'I created calculator.py with add/subtract/multiply/divide functions and tested it successfully.'\n"
-            "- Include any code that was created or output that was produced.\n"
-            "- Be clear, precise, and helpful.\n"
-            "- Do NOT mention internal reasoning phases or iterations.\n"
-            "- If NO tools were used, just give a direct helpful answer to the question.\n"
-            "- Reference relevant previous conversation context when appropriate."
+            + (f"EXECUTION RESULTS:\n{loop_result[:2000]}\n\n" if used_tools else "")
+            + instructions
+            + "Do NOT mention internal reasoning phases, iterations, or tool names.\n"
         )
 
         messages = [{"role": "system", "content": system}]
@@ -2373,8 +2213,9 @@ class Orchestrator:
 # ═══════════════════════════════════════════════════════════════════════════
 
 class AgenticChat:
-    """The masterpiece v4.0. Python-first agents, sub-agent system, reinforcement learning,
-    dynamic config, multi-level reasoning, tools, memory, user control, and self-improvement."""
+    """Python Agentic CLI v5.0. Single-tool (python_exec) architecture where the agent
+    uses Python for everything: file I/O, shell commands, computation, testing.
+    Features: multi-level reasoning, memory system, sub-agents, reinforcement learning."""
 
     def __init__(self):
         self.session = Session()
@@ -2398,6 +2239,12 @@ class AgenticChat:
         self.yolo_remaining = 0
         self.turn_count = 0
 
+        # Task tracking for continue/resume coherence
+        self.last_task = ""                  # Last user task (not commands/continue)
+        self.last_classification = {}        # Last task classification
+        self.last_loop_logs: List[str] = []  # Last agentic loop logs
+        self.last_loop_result = ""           # Last loop result
+
         # Load dynamic config
         Config.load()
 
@@ -2406,9 +2253,8 @@ class AgenticChat:
             return True
         if self.mode == MODE_YOLO_N and self.yolo_remaining > 0:
             return True
-        print(f"\n{C.BYELLOW}  🔒 Tool call needs approval:{C.RST}")
-        print(f"{C.YELLOW}     Tool: {tool_name}")
-        print(f"     Args: {args_str[:300]}{C.RST}")
+        print(f"\n{C.BYELLOW}  � Python execution needs approval:{C.RST}")
+        print(f"{C.YELLOW}     Code: {args_str[:400]}{C.RST}")
         try:
             choice = input(f"{C.BYELLOW}  Approve? [y/n/yolo/yolo N]: {C.RST}").strip().lower()
             if choice == "yolo":
@@ -2481,11 +2327,11 @@ class AgenticChat:
     def _cmd_help(self):
         w = 62
         print(f"\n{C.BCYAN}{C.BOLD}  ╔{'═' * w}╗")
-        print(f"  ║{'AGENTIC CHAT COMMANDS':^{w}}║")
+        print(f"  ║{'PYTHON AGENTIC CLI COMMANDS':^{w}}║")
         print(f"  ╠{'═' * w}╣")
         cmds = [
             ("MODES", ""),
-            ("/yolo", "Auto-approve all tool calls"),
+            ("/yolo", "Auto-approve all code execution"),
             ("/yolo N", "Auto-approve next N rounds"),
             ("/approve", "Require approval (default)"),
             ("/guided", "Interject between phases"),
@@ -2516,7 +2362,7 @@ class AgenticChat:
             ("/benchmark [txt]", "Benchmark a prompt / view benchmarks"),
             ("", ""),
             ("SESSION", ""),
-            ("/tools", "List tools"),
+            ("/tools", "Show tool (python_exec)"),
             ("/files", "List workspace files"),
             ("/session", "Session info"),
             ("/history", "Conversation history"),
@@ -2550,11 +2396,11 @@ class AgenticChat:
             UI.success(f"YOLO mode: auto-approve next {self.yolo_remaining} rounds")
         else:
             self.mode = MODE_YOLO
-            UI.success("YOLO mode: ALL tool calls auto-approved")
+            UI.success("YOLO mode: ALL code execution auto-approved")
 
     def _cmd_approve(self):
         self.mode = MODE_APPROVE
-        UI.success("Approval mode: tool calls require confirmation")
+        UI.success("Approval mode: code execution requires confirmation")
 
     def _cmd_guided(self):
         self.mode = MODE_GUIDED
@@ -2592,14 +2438,21 @@ class AgenticChat:
             self._cmd_show_file("SCRATCH.md")
 
     def _cmd_tools(self):
-        for t in self.session.tools.list_all():
-            print(f"  {C.BYELLOW}🔧 {t['name']:<16}{C.RST} {t['desc']}  {C.DIM}({t['params']}){C.RST}")
+        UI.header("AVAILABLE TOOL", C.BYELLOW)
+        print(f"  {C.BYELLOW}🐍 python_exec{C.RST}  Execute Python code — your universal tool for all tasks")
+        print(f"  {C.DIM}  The agent uses Python for everything: file I/O, shell commands, computation, HTTP requests{C.RST}")
 
     def _cmd_files(self):
-        tool = self.session.tools.get("list_files")
-        if tool:
-            result = tool.execute(path=".")
-            print(result.output)
+        ws = self.session.workspace
+        entries = []
+        for e in sorted(os.listdir(ws)):
+            fp = os.path.join(ws, e)
+            if os.path.isdir(fp):
+                entries.append(f"  [DIR]  {e}/")
+            else:
+                sz = os.path.getsize(fp)
+                entries.append(f"  [FILE] {e} ({sz}B)")
+        print("\n".join(entries) if entries else "(empty directory)")
 
     def _cmd_session(self):
         UI.box(f"Session:    {self.session.id}\n"
@@ -2631,6 +2484,7 @@ class AgenticChat:
             "think_level": self.think_level,
             "mode": self.mode,
             "turn_count": self.turn_count,
+            "last_task": self.last_task,
             "saved_at": datetime.datetime.now().isoformat(),
         }
         self.session.write("session_state.json", json.dumps(state, indent=2))
@@ -2645,6 +2499,7 @@ class AgenticChat:
             "think_level": self.think_level,
             "mode": self.mode,
             "turn_count": self.turn_count,
+            "last_task": self.last_task,
             "saved_at": datetime.datetime.now().isoformat(),
         }
         self.session.write("session_state.json", json.dumps(state, indent=2))
@@ -2678,7 +2533,13 @@ class AgenticChat:
             self.think_level = state.get("think_level", DEFAULT_THINK_LEVEL)
             self.mode = state.get("mode", DEFAULT_MODE)
             self.turn_count = state.get("turn_count", 0)
+            self.last_task = state.get("last_task", "")
+            # Restore classification from last task if available
+            if self.last_task:
+                self.last_classification = self.orchestrator.classify(self.last_task)
             UI.success(f"Loaded session: {session_id} ({self.turn_count} turns, {len(self.history)} msgs)")
+            if self.last_task:
+                UI.info(f"Last task: {self.last_task[:80]}... (say 'continue' to resume)")
         except Exception as e:
             UI.error(f"Failed to load: {e}")
 
@@ -2719,7 +2580,7 @@ class AgenticChat:
         UI.kv("Mode", mode_str)
         UI.kv("History", f"{len(self.history)} messages")
         UI.kv("Tools Used", str(self.session.tools.call_count))
-        UI.kv("Tools Available", str(len(self.session.tools.tools)))
+        UI.kv("Tools Available", "1 (python_exec)")
         UI.kv("Backtracks", str(self.reasoning.total_backtracks))
         UI.kv("Working Complexity", str(self.reasoning.assess_working_complexity()))
         UI.kv("Verbose", str(VERBOSE))
@@ -2990,24 +2851,82 @@ class AgenticChat:
 
         self.history.append({"role": "user", "content": user_input})
 
-        # PHASE 1: Classify + select agent
-        UI.subheader("Analyzing...")
-        classification = self.orchestrator.classify(user_input)
-        agent_name = self.orchestrator.select_agent(classification)
-        UI.info(f"Type: {classification['type']} | Complexity: {classification['complexity']} | Tools: {classification['tools']} | Agent: {agent_name}")
+        # ── CONTINUE/RESUME DETECTION ──
+        # If user says "continue", "go on", etc., resume the last task instead of starting fresh
+        is_continue = user_input.strip().lower() in CONTINUE_KEYWORDS or (
+            len(user_input.split()) <= 4 and any(kw in user_input.lower() for kw in CONTINUE_KEYWORDS)
+        )
+
+        if is_continue and self.last_task:
+            UI.info(f"Resuming: {self.last_task[:80]}...")
+            # Reconstruct context from last task
+            effective_task = self.last_task
+            classification = self.last_classification
+            # Build progress summary from what was done
+            progress_note = ""
+            if self.last_loop_logs:
+                completed = [l for l in self.last_loop_logs if "] OK:" in l]
+                errors = [l for l in self.last_loop_logs if "] ERROR:" in l]
+                if completed:
+                    progress_note = f"\n\nPROGRESS SO FAR:\n" + "\n".join(completed[-5:])
+                if errors:
+                    progress_note += f"\nLAST ERRORS:\n" + "\n".join(errors[-2:])
+            if self.last_loop_result:
+                progress_note += f"\nLAST RESULT: {self.last_loop_result[:300]}"
+
+            # Modify the task to include continuation context
+            effective_task = f"{self.last_task}\n\n[CONTINUING — user said '{user_input}']{progress_note}"
+            agent_name = self.orchestrator.select_agent(classification)
+            UI.info(f"Type: {classification.get('type', '?')} | Resuming | Agent: {agent_name}")
+        elif is_continue and not self.last_task:
+            # Try to recover from saved task context file
+            ctx = self.memory.load_task_context()
+            if ctx and ctx.get("goal"):
+                self.last_task = ctx["goal"]
+                UI.info(f"Recovered task from session: {self.last_task[:80]}...")
+                effective_task = f"{self.last_task}\n\n[CONTINUING from saved state]\nLast step: {ctx.get('current_step', '?')}\nNext: {ctx.get('next_step', '?')}"
+                classification = self.orchestrator.classify(self.last_task)
+                self.last_classification = classification
+                agent_name = self.orchestrator.select_agent(classification)
+                UI.info(f"Type: {classification.get('type', '?')} | Restored | Agent: {agent_name}")
+            else:
+                # No context to resume — treat as normal input
+                is_continue = False
+                UI.info("Nothing to continue. What would you like me to do?")
+                effective_task = user_input
+                classification = self.orchestrator.classify(user_input)
+                agent_name = self.orchestrator.select_agent(classification)
+        else:
+            # ── NORMAL CLASSIFICATION ──
+            effective_task = user_input
+
+            # PHASE 1: Classify + select agent
+            UI.subheader("Analyzing...")
+            classification = self.orchestrator.classify(user_input)
+            agent_name = self.orchestrator.select_agent(classification)
+            UI.info(f"Type: {classification['type']} | Complexity: {classification['complexity']} | Tools: {classification['tools']} | Agent: {agent_name}")
+
+            # Track this as the last real task (not "continue")
+            if classification.get("type") not in ("conversation",):
+                self.last_task = user_input
+                self.last_classification = classification
 
         # PHASE 2: Sub-agent planning (if applicable)
-        if agent_name == "planner" and agent_name in self.agents:
+        if agent_name == "planner" and agent_name in self.agents and not is_continue:
             UI.agent("Planner", "Decomposing task...")
-            plan = self.agents["planner"].run(user_input, "\n".join(m.get("content", "") for m in self.history[-4:]))
+            plan = self.agents["planner"].run(effective_task, "\n".join(m.get("content", "") for m in self.history[-4:]))
             UI.info(plan[:300])
             # Add plan to reasoning context
             self.history.append({"role": "system", "content": f"[Plan]: {plan[:500]}"})
 
-        # PHASE 3: Reason
-        thoughts, actual_level = self.reasoning.reason(
-            user_input, self.history, self.think_level, self.mode
-        )
+        # PHASE 3: Reason (skip deep reasoning on continue — we already planned)
+        if is_continue:
+            thoughts = [f"Continuing previous task: {self.last_task[:200]}"]
+            actual_level = THINK_QUICK
+        else:
+            thoughts, actual_level = self.reasoning.reason(
+                effective_task, self.history, self.think_level, self.mode
+            )
         reasoning_summary = "\n\n".join(thoughts)
 
         # PHASE 4: Agentic Loop (if tools/code needed)
@@ -3015,13 +2934,28 @@ class AgenticChat:
         loop_logs = []
         if classification.get("tools") or classification.get("code"):
             loop_result, loop_logs = self.loop.execute(
-                user_input, reasoning_summary, self.history,
-                self.mode, self.get_approval
+                effective_task, reasoning_summary, self.history,
+                self.mode, self.get_approval, classification
             )
+            # Save state for continue/resume
+            self.last_loop_logs = loop_logs
+            self.last_loop_result = loop_result
+
+        # Auto-save task context for resume capability
+        if self.last_task and classification.get("type") not in ("conversation",):
+            try:
+                completed_steps = [l for l in loop_logs if "] OK:" in l]
+                self.memory.save_task_context(
+                    goal=self.last_task[:300],
+                    current_step=completed_steps[-1][:200] if completed_steps else "Starting",
+                    next_step="Continue from last result" if loop_logs else "Begin task",
+                )
+            except Exception:
+                pass
 
         # PHASE 5: Synthesize
         final_answer = self.orchestrator.synthesize(
-            user_input, thoughts, loop_result,
+            effective_task, thoughts, loop_result,
             classification, self.history
         )
 

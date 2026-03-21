@@ -1,10 +1,10 @@
 # g023's Agentic Chat
 
-[![Version](https://img.shields.io/badge/version-4.0.0-blue.svg)](https://github.com/g023/g023_agentic_chat)
+[![Version](https://img.shields.io/badge/version-5.0.0-blue.svg)](https://github.com/g023/g023_agentic_chat)
 [![Python](https://img.shields.io/badge/python-3.8+-green.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
 
-A sophisticated multi-level reasoning engine with agentic memory, tool integration, user control modes, and self-improving AI agents. Built as a (primarily) single-file Python program using vanilla Python and local LLM integration.
+A **single-tool Python-first agentic chat** — Using Python as the universal interface. The agent writes and executes Python code to accomplish any task: creating files, running commands, making HTTP requests, debugging, testing, and everything in between. Built as a single-file Python program using vanilla Python and local LLM integration.
 
 ## Table of Contents
 
@@ -25,19 +25,30 @@ A sophisticated multi-level reasoning engine with agentic memory, tool integrati
 
 ## Overview
 
-`g023's Agentic Chat` is an advanced conversational AI system that combines multi-depth reasoning, persistent memory, tool execution, user-guided interaction, and self-improvement capabilities. Unlike simple chatbots, this system maintains conversation continuity across sessions, uses tools to perform actions, adapts its reasoning depth based on query complexity, and learns from experience through reinforcement learning. 
+`g023's Agentic Chat` is a **Python-first agentic development tool** that uses a single tool (`python_exec`) for all operations. Instead of having dozens of specialized tools, the agent writes and executes Python code to accomplish any task — from file I/O to shell commands to web scraping to complex computations.
 
-The system is designed as a single-file Python application (`agentic_chat.py`) that integrates with a local Ollama server for LLM capabilities. It features a **6-level memory system**, **global cross-session memory**, **structured task decomposition**, **memory pruning/archiving**, **37+ agent tools**, **dynamic configuration**, **sub-agent system**, **reinforcement learning**, and comprehensive testing with **120 tests**.
+**Philosophy**: Python is the universal tool. If you can do it in Python, the agent can do it. No specialized tools needed.
+
+The system is designed as a single-file Python application (`agentic_chat.py`) that integrates with a local Ollama server for LLM capabilities. It features a **single-tool architecture** (`python_exec`), **6-level memory system**, **global cross-session memory**, **multi-level reasoning with backtracking**, **sub-agent system** (Planner/Coder/Reviewer), **reinforcement learning**, and comprehensive user control modes.
 
 ## Key Features
 
-### 🤖 Multi-Level Reasoning (v4.0 Enhanced)
+### 🐍 Single-Tool Python Architecture (v5.0 — NEW)
+- **One Tool**: `python_exec` — the agent writes and executes Python code for everything
+- **Universal Interface**: File I/O, shell commands, HTTP requests, computation — all through Python
+- **Auto-Imports**: Common modules (os, sys, json, subprocess, shutil, re, etc.) pre-loaded
+- **Foolproof Prompting**: Comprehensive examples and patterns teach the agent how to use Python for any task
+- **Smart Output**: Truncation for large outputs, clean error display with full tracebacks
+- **120s Timeout**: Generous execution time for complex tasks (configurable)
+- **No Confusion**: One tool means the agent never picks the wrong tool
+
+### 🤖 Multi-Level Reasoning (v5.0 Enhanced)
 - **Adaptive Depth**: Automatically selects reasoning complexity (Quick → Standard → Deep → Exhaustive)
 - **Auto-Escalation**: Reasoning depth auto-escalates when working memory indicates complexity
 - **Backtracking**: Agents can revise their reasoning if it goes off-track
 - **Phase-Based Thinking**: Structured reasoning with query analysis, decomposition, evaluation, and synthesis
 
-### 🧠 Agentic Memory System (v4.0 — 6 Levels + Global + Self-Reflection)
+### 🧠 Agentic Memory System (6 Levels + Global + Self-Reflection)
 - **6-Level Memory**: Summary, Conversation, Facts, Episodes, Working, and Identity
 - **LLM Compaction**: Token-count based compaction with LLM summarization of older entries
 - **Global Memory**: Cross-session persistent memory for self-improvement over time
@@ -47,47 +58,37 @@ The system is designed as a single-file Python application (`agentic_chat.py`) t
 - **Auto-Save**: Session state saved automatically every turn
 - **Self-Reflection**: Post-turn evaluation feeds into reinforcement learning
 
-### 🔧 Tool Integration (v4.0 Python-First Philosophy)
-- **Protected Workspace**: Sandboxed file operations with path validation
-- **Enhanced File Tools**: Read, write, append, delete, move, replace, insert, info, create directory
-- **Python Execution**: Agents can use Python naturally to solve any problem
-- **Shell Commands**: Run system commands (pip, git, etc.) with safety checks
-- **Memory Tools**: Read/write all memory levels, search, global memory access
-- **Task Tools**: Plan management, task decomposition, task context save/resume
-- **Tool Call Parsing**: Robust multi-format parsing optimized for small models (7 formats including code blocks, triple quotes, case-insensitive matching, deduplication)
-- **Examples in Prompts**: Tool listings include concrete usage examples so small models reliably call tools
+### 🐍 Python-First Execution
+- **Protected Workspace**: Sandboxed execution in session directories
+- **Python Exec**: Agent writes Python code to create files, run commands, test code, make requests
+- **Shell Access**: Via `subprocess.run()` — pip, git, curl, anything
+- **File Operations**: Via Python's built-in `open()`, `os`, `shutil`, `pathlib`
+- **HTTP Requests**: Via `urllib.request` or `requests` (if installed)
+- **Robust Parsing**: Multi-format tool call parsing optimized for small models
 - **User Approval**: Configurable approval modes (YOLO, Approve, Guided)
-- **Python-First**: Agents prefer `python_exec` for all operations, avoiding large content in tool params
 
 ### 🎮 User Control & Dynamic Configuration
 - **Interaction Modes**: YOLO (auto-approve), Approve (manual), Guided (step-by-step)
 - **Dynamic Config**: Runtime-modifiable settings via `/config` command
-- **Command System**: 33+ slash commands for session management
+- **Command System**: 30+ slash commands for session management
 - **Task Management**: Structured task plans, pause/resume, progress tracking
 - **Benchmarking**: Benchmark prompts and system messages to improve performance
 - **Beautiful UI**: ANSI-colored terminal output with progress indicators
 
-### 🤖 Sub-Agent System (v4.0 NEW)
+### 🤖 Sub-Agent System
 - **PlannerAgent**: Task decomposition and step planning specialist
 - **CoderAgent**: Python-first code writing and testing specialist
 - **ReviewerAgent**: Code quality verification and testing specialist
 - **Agent Memory**: Each sub-agent has private memory for specialization
 - **Auto-Dispatch**: Orchestrator selects appropriate agent based on task classification
 
-### 🧠 Reinforcement Learning (v4.0 NEW)
+### 🧠 Reinforcement Learning
 - **Outcome Tracking**: Scores strategy effectiveness per task type
 - **EMA Smoothing**: Exponential Moving Average for stable learning
 - **Strategy Selection**: Recommends best approaches based on past success
 - **Prompt Evolution**: Tracks and improves prompt performance
 - **Tool Chain Learning**: Learns which tool sequences work best
 - **Self-Improvement**: Agents adapt based on cumulative experience
-
-### 📊 Self-Improvement (v4.0 Enhanced)
-- **Global Learning**: Agent accumulates insights, skills, and patterns across sessions
-- **Tool Usage Tracking**: Logs tool effectiveness for optimization
-- **Benchmark History**: Tracks prompt performance over time
-- **Memory Pruning**: Automatically archives low-importance memories
-- **Reinforcement Feedback**: Self-reflection after each turn improves future performance
 
 ## Screenshot
 ![screenshot](screenshot.png)
@@ -97,23 +98,45 @@ The system is designed as a single-file Python application (`agentic_chat.py`) t
 ### Core Components
 
 ```
-agentic_chat.py (Main Application — v4.0)
-├── Config Class            # Dynamic runtime configuration (NEW v4.0)
+agentic_chat.py (Main Application — v5.0)
+├── Config Class            # Dynamic runtime configuration
 ├── UI Class                # Terminal output and formatting
 ├── LLM Interface           # Wrapper for _new_ollama.py
-├── Tool System             # ToolResult, Tool, ToolRegistry (37+ tools)
-├── ReinforcementTracker    # Self-improvement via RL (NEW v4.0)
-├── SubAgent System         # PlannerAgent, CoderAgent, ReviewerAgent (NEW v4.0)
+├── Tool System             # ToolResult, Tool, ToolRegistry (1 tool: python_exec)
+├── ReinforcementTracker    # Self-improvement via RL
+├── SubAgent System         # PlannerAgent, CoderAgent, ReviewerAgent
 ├── GlobalMemoryManager     # Cross-session persistent memory
 ├── MemoryManager           # 6-level memory with compaction & pruning
 ├── ReasoningEngine         # Multi-phase reasoning with auto-escalation
-├── AgenticLoop             # Iterative tool execution with Python-first prompts
+├── AgenticLoop             # Iterative Python-first execution loop
 ├── Orchestrator            # Classification, synthesis, state management, agent dispatch
 ├── AgenticChat             # Main interface and commands
 └── Session Management      # Protected workspaces and state persistence
 ```
 
-### Memory Architecture (v4.0)
+### Single-Tool Philosophy (v5.0)
+
+Instead of 37+ specialized tools, v5.0 uses a **single tool**: `python_exec`. The agent writes Python code to accomplish any task:
+
+| Task | How the Agent Does It |
+|------|----------------------|
+| Create a file | `open("file.py", "w").write(code)` |
+| Read a file | `print(open("file.py").read())` |
+| Run a script | `subprocess.run([sys.executable, "file.py"], ...)` |
+| Shell commands | `subprocess.run("pip install X", shell=True, ...)` |
+| Search files | `os.walk()` + string matching |
+| HTTP requests | `urllib.request.urlopen()` |
+| File operations | `os.makedirs()`, `shutil.move()`, `os.remove()` |
+| Computation | Any Python code |
+
+**Why single-tool?**
+- No tool selection confusion for the LLM
+- Python can do literally everything
+- Simpler prompting = more reliable agent behavior
+- Full power of Python standard library available
+- Extensible via pip (agent can install packages itself)
+
+### Memory Architecture (v5.0)
 
 The system uses a hierarchical memory system stored as files in session directories, plus a global memory layer:
 
@@ -221,8 +244,8 @@ The system responds to natural language queries and can perform tasks using tool
 $ python agentic_chat.py
 
 ╔══════════════════════════════════════════════════════════════════════════╗
-║  AGENTIC CHAT MASTERPIECE v4.0.0                                       ║
-║  by g023                                                                ║
+║  G023's AGENTIC CHAT v5.0.0                                              ║
+║  Python-First * Reasoning * Memory * Control                             ║
 ╚══════════════════════════════════════════════════════════════════════════╝
 
 Session: 20260320_143000_abc123
@@ -230,59 +253,10 @@ Workspace: /path/to/sessions/20260320_143000_abc123
 Thinking: ADAPTIVE | Mode: approve
 Type /help for commands
 
-You > What is the capital of France?
+You > Create a fibonacci calculator that prints the first 20 numbers
 
   ┌─ Analyzing...
-  │ Type: question | Complexity: 1 | Tools: no
-
-  ▶ Direct Response
-
-  ✓ Reasoning done: 1 phases, 0 backtracks
-
-  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-   ANSWER
-
-   The capital of France is Paris.
-
-  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-You > /status
-
-  ┌─ STATUS
-  │ Session: 20260320_143000_abc123
-  │ Workspace: /path/to/sessions/20260320_143000_abc123
-  │ Turns: 1
-  │ Thinking: ADAPTIVE
-  │ Mode: approve
-  │ History: 2 messages
-  │ Tools Used: 0
-  │ Backtracks: 0
-  │ Verbose: OFF
-  │
-  │ Memory Levels:
-  │   L1 conversation: CONVERSATION.md (1.2KB, 15 lines)
-  │   L2 facts: MEMORY.md (0.8KB, 12 lines)
-  │   L3 episodes: EPISODES.md (2.1KB, 28 lines)
-  │   L4 working: SCRATCH.md (0.3KB, 5 lines)
-  │   L5 goal: GOAL.md (0.1KB, 3 lines)
-  │   L5 context: CONTEXT.md (1.5KB, 22 lines)
-  │
-  │ Recent Facts:
-  │   - [14:30:15] User asked about France capital
-  │   - [14:30:15] AI responded with Paris
-
-You >
-```
-
-### Tool Usage
-
-The system can execute tools when needed. For example:
-
-```
-You > Create a file called hello.txt with "Hello World"
-
-  ┌─ Analyzing...
-  │ Type: task | Complexity: 2 | Tools: yes
+  │ Type: code | Complexity: 2 | Tools: yes | Agent: coder
 
   ▶ Query Analysis
   ▶ Decomposition
@@ -292,25 +266,76 @@ You > Create a file called hello.txt with "Hello World"
   ✓ Reasoning done: 4 phases, 0 backtracks
 
   ┌─ AGENTIC EXECUTION LOOP
-  │ 🤖 Loop: Iteration 1/10
+  │ 🤖 Loop: Iteration 1/20
 
-  🔧 Tool: write_file
-     Args: path=hello.txt, content=Hello World
+  🔧 Tool: python_exec
 
-  Approve? [y/n/yolo/yolo N]: y
+  🐍 Python execution needs approval:
+     Code: {'code': 'with open("fibonacci.py", "w") as f:\n    f.write(...'}
+  Approve? [y/n/yolo/yolo N]: yolo
 
-  ✓ Result: Written 11 chars to hello.txt
+  ✓ YOLO mode: ALL code execution auto-approved!
+  ✓ Result: Created fibonacci.py
 
-  🤖 Loop: Iteration 2/10
+  🤖 Loop: Iteration 2/20
+  🔧 Tool: python_exec
+  ✓ Result: 0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377,
+            610, 987, 1597, 2584, 4181
 
-  DONE: File created successfully.
+  ✓ Task complete!
 
-  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-   ANSWER
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ANSWER
 
-   I've created the file `hello.txt` with the content "Hello World".
+  I created `fibonacci.py` with a function that generates Fibonacci
+  numbers and tested it. The first 20 Fibonacci numbers are:
+  0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610,
+  987, 1597, 2584, 4181.
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+You >
+```
+
+### How the Agent Works
+
+The agent uses Python for **everything**. When given a task:
+
+1. **Classify**: Determines task type and complexity
+2. **Reason**: Multi-phase thinking (Quick → Standard → Deep → Exhaustive)
+3. **Execute**: Writes Python code via `python_exec` to accomplish the task
+4. **Iterate**: If something fails, reads the error and fixes it
+5. **Synthesize**: Summarizes what was done
+
+Example of what the agent does behind the scenes:
+
+```python
+# Agent creates a file
+TOOL: python_exec
+```python
+with open("fibonacci.py", "w") as f:
+    f.write('''
+def fibonacci(n):
+    a, b = 0, 1
+    for _ in range(n):
+        yield a
+        a, b = b, a + b
+
+if __name__ == "__main__":
+    for num in fibonacci(20):
+        print(num, end=", ")
+    print()
+''')
+print("Created fibonacci.py")
+```
+
+# Agent tests the file
+TOOL: python_exec
+```python
+import subprocess, sys
+r = subprocess.run([sys.executable, "fibonacci.py"], capture_output=True, text=True)
+print("Output:", r.stdout)
+if r.stderr: print("Errors:", r.stderr)
+```
 ```
 
 ## Commands
@@ -347,8 +372,8 @@ The system supports 30+ slash commands for session management:
 
 ### Thinking & Control
 - `/think <level>` - Set thinking depth (quick/standard/deep/exhaustive/adaptive)
-- `/yolo [N]` - Auto-approve tools (all or next N rounds)
-- `/approve` - Require manual approval for tools
+- `/yolo [N]` - Auto-approve code execution (all or next N rounds)
+- `/approve` - Require manual approval for code execution
 - `/guided` - Step-by-step reasoning guidance
 
 ### Information
@@ -356,7 +381,7 @@ The system supports 30+ slash commands for session management:
 - `/config [key] [value]` - View or set runtime config values
 - `/agents` - Show the sub-agent system status
 - `/rl` - View reinforcement learning stats
-- `/tools` - List available tools
+- `/tools` - Show available tool (python_exec)
 - `/files` - List workspace files
 - `/session` - Current session info
 - `/history` - Recent conversation history
@@ -496,94 +521,57 @@ Tasks can be paused and resumed across sessions:
 - **Variables**: Key values being tracked
 - **Errors**: Any errors encountered
 
-## Tool System (v4.0)
+## Tool System (v5.0 — Single Tool)
 
-### File Operations
-| Tool | Description |
-|------|-------------|
-| `read_file` | Read a file from workspace |
-| `write_file` | Create/overwrite a file (any type: .py, .txt, .md, etc.) |
-| `append_file` | Append text to a file |
-| `delete_file` | Delete a file |
-| `list_files` | List directory contents |
-| `search_files` | Search text in files |
-| `create_directory` | Create directories (with parents) |
-| `move_file` | Move or rename files |
-| `file_info` | Get file metadata (size, dates, type) |
-| `file_replace` | Find and replace text in files |
-| `file_insert` | Insert content at a specific line |
+### python_exec — The Universal Tool
 
-### Execution
-| Tool | Description |
-|------|-------------|
-| `python_exec` | Execute Python code (most powerful tool) |
-| `run_shell` | Execute shell commands with safety checks |
+The agent has one tool: `python_exec`. It executes arbitrary Python code in the session workspace with common modules pre-imported (`os`, `sys`, `json`, `subprocess`, `shutil`, `re`, `math`, `pathlib`, `datetime`, `collections`).
 
-### Memory
-| Tool | Description |
-|------|-------------|
-| `memory_read/write/append` | Manage factual memory (L2) |
-| `memory_search` | Search across all memory levels |
-| `conversation_read` | Read conversation memory (L1) |
-| `episodes_read` | Read episode log (L3) |
-| `scratch_read/write` | Manage working memory (L4) |
-| `goal_read/write` | Manage goals (L5a) |
-| `context_read/write` | Manage context (L5b) |
-| `summary_read` | Read L0 historical summary |
-| `archive_read` | Read archived memories |
-
-### Task Management
-| Tool | Description |
-|------|-------------|
-| `plan_read/write` | Manage execution plan |
-| `task_decompose` | Create task decomposition |
-| `task_context_read/write` | Manage pause/resume state |
-
-### Global Memory
-| Tool | Description |
-|------|-------------|
-| `global_memory_read` | Read global memory by category |
-| `global_memory_write` | Write to global memory |
-| `global_memory_search` | Search across all global categories |
+| Operation | Python Pattern |
+|-----------|---------------|
+| Create file | `open("file.py", "w").write(code)` |
+| Read file | `print(open("file.py").read())` |
+| List directory | `os.listdir(".")` |
+| Run script | `subprocess.run([sys.executable, "file.py"], capture_output=True, text=True)` |
+| Shell command | `subprocess.run("pip install requests", shell=True, capture_output=True, text=True)` |
+| Search files | `os.walk()` + string matching |
+| HTTP request | `urllib.request.urlopen(url)` |
+| Move/rename | `shutil.move("old.py", "new.py")` |
+| Delete file | `os.remove("file.py")` |
+| Create dir | `os.makedirs("src/utils", exist_ok=True)` |
+| Modify file | Read → replace → write back |
 
 ### Tool Call Format
 
-The parser supports 7 formats for maximum compatibility with small models:
+The parser supports multiple formats for maximum compatibility with small models:
 
 ```
-# Format 1: Pipe-separated (most common)
-TOOL: write_file | path=hello.py | content=print("hello")
-
-# Format 2: Function-call style
-TOOL_CALL: read_file(path="hello.py")
-
-# Format 3: Python exec with code block
+# Primary format: TOOL: python_exec with code block
 TOOL: python_exec
 ```python
-print(2 + 2)
+print("Hello, World!")
 ```
 
-# Format 4: Simple key=value (fallback)
-TOOL: list_files path=.
+# Also works without language tag
+TOOL: python_exec
+```
+print("Hello, World!")
+```
 
-# Format 5: write_file with code block for multi-line content
-TOOL: write_file | path=my_tool.py
+# Case-insensitive
+Tool: python_exec
 ```python
-def hello():
-    print("Hello World")
+print("works!")
 ```
 
-# Format 6: Triple-quoted multi-line content
-TOOL: write_file | path=script.py | content="""
-def main():
-    print("multi-line works!")
-"""
-
-# Format 7: No-space fallback
-TOOL:write_file|path=test.txt|content=hello
+# Fallback: bare python blocks (when model forgets TOOL:)
+```python
+import os
+print(os.listdir("."))
+```
 ```
 
-The parser is case-insensitive (`Tool:`, `TOOL:`, `tool:` all work) and deduplicates calls.
+The parser is case-insensitive and supports deduplication.
 
 ## Development
 
@@ -600,17 +588,17 @@ The entire core application is contained in `agentic_chat.py`. Key design princi
 
 ### Key Classes
 
-- `AgenticChat`: Main interface and 33+ command dispatcher
+- `AgenticChat`: Main interface and 30+ command dispatcher
 - `Config`: Dynamic runtime configuration for agent-tunable settings
 - `GlobalMemoryManager`: Cross-session persistent memory
 - `MemoryManager`: 6-level memory with compaction, pruning, and task management
 - `ReinforcementTracker`: EMA-based learning for prompts, strategies, and tool chains
 - `SubAgent`: Base class for specialized Planner/Coder/Reviewer agents
 - `ReasoningEngine`: Multi-phase reasoning with auto-escalation
-- `AgenticLoop`: Iterative Python-first execution with enhanced agent prompts
+- `AgenticLoop`: Iterative Python-first execution loop
 - `Orchestrator`: Query classification, synthesis, and agent dispatch
 - `Session`: Protected workspace management
-- `ToolRegistry`: Registered tools
+- `ToolRegistry`: Single-tool registry (python_exec)
 
 ### Dependencies
 
@@ -623,14 +611,15 @@ The entire core application is contained in `agentic_chat.py`. Key design princi
 Key settings in `agentic_chat.py`:
 
 ```python
-VERSION = "4.0.0"
-MAX_ITERATIONS = 1         # Agent loop limit (runtime-configurable via Config)
+VERSION = "5.0.0"
+MAX_ITERATIONS = 20        # Agent loop limit (runtime-configurable via Config)
 MAX_TOOL_CALLS = 1255      # Tool call limit
-AUTO_SAVE_INTERVAL = 1    # Save every turn
-MEMORY_BUDGET = 16000     # Max chars for assembled memory
+PYTHON_EXEC_TIMEOUT = 120  # Python execution timeout (generous for complex tasks)
+AUTO_SAVE_INTERVAL = 1     # Save every turn
+MEMORY_BUDGET = 16000      # Max chars for assembled memory
 COMPACTION_TOKEN_THRESHOLD = 8000  # Trigger LLM compaction
 MEMORY_ARCHIVE_THRESHOLD = 0.3     # Archive entries below this importance
-SHELL_EXEC_TIMEOUT = 15    # Shell command timeout
+MAX_OUTPUT_CHARS = 15000   # Max output chars (truncated intelligently)
 ```
 
 ### Testing
@@ -656,11 +645,12 @@ python TESTS/test_100x.py
 
 ### Extending the System
 
-#### Adding Tools
-```python
-# In ToolRegistry._register_builtins()
-r(Tool("my_tool", "Description", "param1, param2", my_function))
+#### The agent can install packages itself
+No need to add tools — the agent can `pip install` anything via `python_exec`:
 ```
+You > Install requests and fetch https://httpbin.org/get
+```
+The agent runs: `subprocess.run("pip install requests", shell=True, ...)` then uses it.
 
 #### Adding Commands
 ```python
@@ -701,4 +691,4 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 **Author**: g023  
 **Repository**: [https://github.com/g023/g023_agentic_chat](https://github.com/g023/g023_agentic_chat)
 
-Built with vanilla Python and local LLM integration. Inspired by advanced reasoning systems and agentic AI architectures.
+Built with vanilla Python and local LLM integration. Inspired by agentic AI architectures. 
